@@ -1,0 +1,44 @@
+# Local dev stack: Postgres + Spring Boot/DGS API.
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: shows
+      POSTGRES_USER: dgs
+      POSTGRES_PASSWORD: dgs          # local dev only
+    ports:
+      - "5432:5432"                   # connect a DB GUI from the Mac
+    volumes:
+      - pgdata:/var/lib/postgresql    # Postgres 18+ mount path (not .../data)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dgs -d shows"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  api:
+    image: eclipse-temurin:21-jdk
+    working_dir: /app
+    command: ./gradlew bootRun --no-daemon
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shows
+      SPRING_DATASOURCE_USERNAME: dgs
+      SPRING_DATASOURCE_PASSWORD: dgs
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    ports:
+      - "8080:8080"                   # /graphiql and /graphql
+    volumes:                                # Persist the following through down/up, use "down -v" to clear out
+      - ./server:/app                       # source, editable from the Mac
+      - gradle-cache:/root/.gradle          # Gradle + dependency downloads
+      - api-build:/app/build                # build output stays off the bind mount
+      - api-gradle-project:/app/.gradle     # per-project Gradle state
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  gradle-cache:
+  api-build:
+  api-gradle-project:
