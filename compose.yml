@@ -20,7 +20,7 @@ services:
   api:
     image: eclipse-temurin:21-jdk
     working_dir: /app
-    command: ./gradlew bootRun --no-daemon
+    command: ./gradlew bootRun --no-daemon --console=plain
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shows
       SPRING_DATASOURCE_USERNAME: dgs
