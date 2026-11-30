@@ -129,3 +129,7 @@ docker compose down -v                                  # stop and wipe the data
 ## Notes
 
 Show titles are used for demo purposes only. No artwork or branding is included; tiles are generated in the client. This is a personal learning project and is not affiliated with Netflix.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
