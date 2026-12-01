@@ -79,6 +79,10 @@ docker compose down -v                                  # stop and wipe the data
 - **Spring Boot 4.0.x, not 4.1.** The DGS starter currently supports Boot `>=4.0.0 <4.1.0`, so the Boot version is pinned to match.
 - **Gradle over Maven.** DGS codegen is built for Gradle first, and incremental builds keep rebuild times low.
 - **Postgres + Flyway instead of an in-memory DB.** Schema and seed data are versioned migrations, so `down -v` gives a clean, reproducible dataset.
+- **Schema and demo data are kept apart.** Versioned schema migrations (`db/migration`) run in every environment. The demo seed (`db/seed`) is loaded only by the `dev` profile, so it could never run in production.
+- **`profile_type` enum, not an `is_parent` flag.** Any adult profile can manage the child profiles in its own household, so no parent-to-child link table is needed. Seeding two households makes cross-household access testable.
+- **Data minimization.** Profiles store a display name, an avatar key, and a maturity limit. No date of birth or other personal details: no feature needs them, and children's data is legally sensitive.
+- **UI layout is computed, not stored.** The database holds only the state that components display and change (limits, hidden shows). Which components a viewer gets is decided in code for each request.
 - **UI components as GraphQL types.** Typed components give the client compile-time safety, and an unknown-type fallback lets the server ship new components without breaking older clients.
 
 ## Roadmap
@@ -89,8 +93,8 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Getting-started `shows` query running in GraphiQL
 
 ### Phase 1: Data and seeding
-- [ ] Flyway `V1` schema: `show`, `profile`, hidden-shows join table
-- [ ] Flyway `V2` seed: ~25 shows across all maturity ratings, one parent and one or two child profiles
+- [ ] Flyway `V1` schema: `account` (household), `profile` (ADULT/CHILD, optional `max_rating`), `show`, `profile_hidden_show`
+- [ ] Dev-only seed (`db/seed`, repeatable `R__` migration, `dev` profile): 26 shows across all six ratings, two households (2 adults + 3 children; 1 adult + 1 child)
 - [ ] JPA entities and Spring Data repositories
 - [ ] Replace the in-memory list with database-backed queries
 
@@ -106,7 +110,9 @@ docker compose down -v                                  # stop and wipe the data
 - [ ] Model components with sealed interfaces + pattern-matching `switch`
 
 ### Phase 4: Roles and authorization
-- [ ] Spring Security with parent and child users
+- [ ] Flyway `V2`: account credentials (`email` unique, `password_hash` stored with BCrypt)
+- [ ] Spring Security: log in as an account, then choose a profile ("Who's watching?")
+- [ ] Optional profile PIN on adult profiles (`pin_hash`), so a child can't switch to a parent profile
 - [ ] `@PreAuthorize` on parent-only mutations
 - [ ] Server-side filtering of the child catalog by maturity limit and hidden shows
 
