@@ -22,6 +22,7 @@ services:
     working_dir: /app
     command: ./gradlew bootRun --no-daemon --console=plain
     environment:
+      SPRING_PROFILES_ACTIVE: dev
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shows
       SPRING_DATASOURCE_USERNAME: dgs
       SPRING_DATASOURCE_PASSWORD: dgs
