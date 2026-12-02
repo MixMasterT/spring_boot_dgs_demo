@@ -1,5 +1,6 @@
 package com.example.shows;
 
+import com.example.shows.catalog.ShowRepository;
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
@@ -7,29 +8,34 @@ import com.netflix.graphql.dgs.InputArgument;
 import java.util.List;
 
 /**
- * Straight from the DGS getting-started guide: an in-memory list, no database yet.
- * Milestone: `{ shows { title releaseYear } }` works in GraphiQL.
+ * Resolves the {@code shows} query from the database.
+ *
+ * Constructor injection: Spring sees one constructor that needs a ShowRepository,
+ * finds the generated repository, and passes it in. No @Autowired needed, and the
+ * field can be final.
  */
 @DgsComponent
 public class ShowsDataFetcher {
 
-    private final List<Show> shows = List.of(
-            new Show("Stranger Things", 2016),
-            new Show("Ozark", 2017),
-            new Show("The Crown", 2016),
-            new Show("Dead to Me", 2019),
-            new Show("Orange is the New Black", 2013)
-    );
+    private final ShowRepository showRepository;
+
+    public ShowsDataFetcher(ShowRepository showRepository) {
+        this.showRepository = showRepository;
+    }
 
     @DgsQuery
-    public List<Show> shows(@InputArgument String titleFilter) {
-        if (titleFilter == null) {
-            return shows;
-        }
-        return shows.stream()
-                .filter(s -> s.title().contains(titleFilter))
+    public List<ShowView> shows(@InputArgument String titleFilter) {
+        var entities = (titleFilter == null || titleFilter.isBlank())
+                ? showRepository.findAllByOrderByTitleAsc()
+                : showRepository.findByTitleContainingIgnoreCaseOrderByTitleAsc(titleFilter);
+
+        // Map entities (storage) to API objects, so the GraphQL layer never holds
+        // a JPA entity. Phase 2 replaces ShowView with codegen-generated types.
+        return entities.stream()
+                .map(show -> new ShowView(show.getTitle(), show.getReleaseYear()))
                 .toList();
     }
 
-    record Show(String title, int releaseYear) {}
+    /** Shape of the GraphQL Show type: DGS reads title() and releaseYear() by field name. */
+    record ShowView(String title, int releaseYear) {}
 }
