@@ -1,0 +1,48 @@
+package com.example.shows.catalog;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * Spring Data repository. This is only an interface: Spring generates the
+ * implementation at startup.
+ *
+ * Inherited from JpaRepository<Show, Long> (entity type, id type):
+ * findAll(), findById(id), count(), save(show), deleteById(id), ...
+ */
+public interface ShowRepository extends JpaRepository<Show, Long> {
+
+    // "Derived queries": Spring parses the method name into a query.
+    //   findAllByOrderByTitleAsc           -> select s from Show s order by s.title asc
+    //   findByTitleContainingIgnoreCase... -> ... where lower(s.title) like lower('%' || ? || '%')
+    //   findByRatingIn...                  -> ... where s.rating in (?, ?, ...)
+
+    List<Show> findAllByOrderByTitleAsc();
+
+    List<Show> findByTitleContainingIgnoreCaseOrderByTitleAsc(String text);
+
+    List<Show> findByRatingInOrderByTitleAsc(Collection<MaturityRating> ratings);
+
+    /**
+     * When a name would get unreadable, write the query yourself in JPQL.
+     * JPQL looks like SQL but uses entity and field names (Show, s.rating,
+     * p.hiddenShows), not table and column names.
+     *
+     * Shows a profile may see: rating within the allowed set, and not hidden
+     * for that profile.
+     */
+    @Query("""
+            select s from Show s
+            where s.rating in :ratings
+              and s.id not in (
+                  select h.id from Profile p join p.hiddenShows h
+                  where p.id = :profileId)
+            order by s.title
+            """)
+    List<Show> findVisibleTo(@Param("profileId") Long profileId,
+                             @Param("ratings") Collection<MaturityRating> ratings);
+}

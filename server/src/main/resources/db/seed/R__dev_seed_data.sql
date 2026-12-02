@@ -48,18 +48,22 @@ insert into account (name) values
     ('Rivera Household'),   -- 2 adults, 3 children
     ('Chen Household');     -- 1 adult, 1 child (used to test cross-household access)
 
+-- Rows from a SELECT/JOIN come back in no guaranteed order, so the ids the
+-- database hands out would be unpredictable too. sort_order + ORDER BY makes
+-- the insert order (and therefore the ids) deterministic.
 insert into profile (account_id, display_name, profile_type, max_rating, avatar_key)
 select a.id, p.display_name, p.profile_type, p.max_rating, p.avatar_key
 from (values
-    ('Rivera Household', 'Maria',  'ADULT', null,    'red-fox'),
-    ('Rivera Household', 'Daniel', 'ADULT', null,    'green-owl'),
-    ('Rivera Household', 'Sofia',  'CHILD', 'TV_PG', 'purple-cat'),
-    ('Rivera Household', 'Leo',    'CHILD', 'TV_Y7', 'orange-tiger'),
-    ('Rivera Household', 'Mia',    'CHILD', 'TV_Y',  'pink-bunny'),
-    ('Chen Household',   'Wei',    'ADULT', null,    'blue-whale'),
-    ('Chen Household',   'Lily',   'CHILD', 'TV_14', 'yellow-bee')
-) as p(account_name, display_name, profile_type, max_rating, avatar_key)
-join account a on a.name = p.account_name;
+    (1, 'Rivera Household', 'Maria',  'ADULT', null,    'red-fox'),
+    (2, 'Rivera Household', 'Daniel', 'ADULT', null,    'green-owl'),
+    (3, 'Rivera Household', 'Sofia',  'CHILD', 'TV_PG', 'purple-cat'),
+    (4, 'Rivera Household', 'Leo',    'CHILD', 'TV_Y7', 'orange-tiger'),
+    (5, 'Rivera Household', 'Mia',    'CHILD', 'TV_Y',  'pink-bunny'),
+    (6, 'Chen Household',   'Wei',    'ADULT', null,    'blue-whale'),
+    (7, 'Chen Household',   'Lily',   'CHILD', 'TV_14', 'yellow-bee')
+) as p(sort_order, account_name, display_name, profile_type, max_rating, avatar_key)
+join account a on a.name = p.account_name
+order by p.sort_order;
 
 -- ---------------------------------------------------------------- hidden shows
 insert into profile_hidden_show (profile_id, show_id)
