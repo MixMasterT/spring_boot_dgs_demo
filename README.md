@@ -93,10 +93,10 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Getting-started `shows` query running in GraphiQL
 
 ### Phase 1: Data and seeding
-- [ ] Flyway `V1` schema: `account` (household), `profile` (ADULT/CHILD, optional `max_rating`), `show`, `profile_hidden_show`
-- [ ] Dev-only seed (`db/seed`, repeatable `R__` migration, `dev` profile): 26 shows across all six ratings, two households (2 adults + 3 children; 1 adult + 1 child)
-- [ ] JPA entities and Spring Data repositories
-- [ ] Replace the in-memory list with database-backed queries
+- [x] Flyway `V1` schema: `account` (household), `profile` (ADULT/CHILD, optional `max_rating`), `show`, `profile_hidden_show`
+- [x] Dev-only seed (`db/seed`, repeatable `R__` migration, `dev` profile): 26 shows across all six ratings, two households (2 adults + 3 children; 1 adult + 1 child)
+- [x] JPA entities and Spring Data repositories
+- [x] Replace the in-memory list with database-backed queries
 
 ### Phase 2: GraphQL domain
 - [ ] Domain schema: `Show`, `Profile`, `MaturityRating`, `ProfileType`
