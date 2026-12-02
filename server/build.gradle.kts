@@ -48,4 +48,10 @@ tasks.generateJava {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// Print each test result in the console. The HTML report lives in build/,
+	// which is a Docker volume and not visible on the Mac.
+	testLogging {
+		events("passed", "skipped", "failed")
+		exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+	}
 }
