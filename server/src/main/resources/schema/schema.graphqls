@@ -1,8 +1,63 @@
-type Query {
-    shows(titleFilter: String): [Show]
+# Strings in triple quotes are descriptions: they appear in GraphiQL's Docs panel.
+
+"""
+US TV Parental Guidelines, from youngest to most mature.
+"""
+enum MaturityRating {
+    TV_Y
+    TV_Y7
+    TV_G
+    TV_PG
+    TV_14
+    TV_MA
+}
+
+enum ProfileType {
+    ADULT
+    CHILD
 }
 
 type Show {
-    title: String
-    releaseYear: Int
+    id: ID!
+    title: String!
+    releaseYear: Int!
+    genre: String!
+    rating: MaturityRating!
+    description: String!
+}
+
+"""
+One person in a household ("Who's watching?").
+"""
+type Profile {
+    id: ID!
+    displayName: String!
+    profileType: ProfileType!
+    """
+    The most mature rating this profile may watch. Null means no limit.
+    """
+    maxRating: MaturityRating
+    """
+    Key for an avatar the client draws, e.g. "blue-fox". No images are stored.
+    """
+    avatarKey: String!
+    """
+    Shows a parent has hidden for this profile.
+    """
+    hiddenShows: [Show!]!
+}
+
+type Query {
+    """
+    The catalog, sorted by title. Optional filters: a case-insensitive title match,
+    and a maximum rating (that rating and everything below it).
+    """
+    shows(titleFilter: String, maxRating: MaturityRating): [Show!]!
+
+    """
+    All profiles. Temporary: from Phase 4 on, profiles are scoped to the logged-in household.
+    """
+    profiles: [Profile!]!
+
+    profile(id: ID!): Profile
 }
