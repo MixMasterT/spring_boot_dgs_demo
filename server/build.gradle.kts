@@ -44,6 +44,12 @@ tasks.generateJava {
 	schemaPaths.add("${projectDir}/src/main/resources/graphql-client")
 	packageName = "com.example.shows.codegen"
 	generateClient = true
+	// Reuse our own enums instead of generating duplicates. The GraphQL enum
+	// values must match the Java enum constants exactly.
+	typeMapping = mutableMapOf(
+		"MaturityRating" to "com.example.shows.catalog.MaturityRating",
+		"ProfileType" to "com.example.shows.household.ProfileType",
+	)
 }
 
 tasks.withType<Test> {

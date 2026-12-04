@@ -99,10 +99,10 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Replace the in-memory list with database-backed queries
 
 ### Phase 2: GraphQL domain
-- [ ] Domain schema: `Show`, `Profile`, `MaturityRating`, `ProfileType`
-- [ ] Switch to codegen-generated types
-- [ ] Mutations: `setMaxRating`, `setShowHidden`
-- [ ] DataLoader for a profile's hidden shows (avoid N+1 queries)
+- [x] Domain schema: `Show`, `Profile`, `MaturityRating`, `ProfileType`
+- [x] Switch to codegen-generated types
+- [x] Mutations: `setMaxRating`, `setShowHidden`
+- [x] DataLoader for a profile's hidden shows (avoid N+1 queries)
 
 ### Phase 3: Server-driven UI
 - [ ] `UiComponent` interface and concrete component types

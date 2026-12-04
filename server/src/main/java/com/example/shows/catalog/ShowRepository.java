@@ -27,6 +27,17 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
 
     List<Show> findByRatingInOrderByTitleAsc(Collection<MaturityRating> ratings);
 
+    List<Show> findByTitleContainingIgnoreCaseAndRatingInOrderByTitleAsc(String text,
+                                                                        Collection<MaturityRating> ratings);
+
+    /** The shows hidden for one profile, without loading the Profile entity itself. */
+    @Query("""
+            select h from Profile p join p.hiddenShows h
+            where p.id = :profileId
+            order by h.title
+            """)
+    List<Show> findHiddenFor(@Param("profileId") Long profileId);
+
     /**
      * When a name would get unreadable, write the query yourself in JPQL.
      * JPQL looks like SQL but uses entity and field names (Show, s.rating,

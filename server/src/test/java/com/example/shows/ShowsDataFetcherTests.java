@@ -42,4 +42,14 @@ class ShowsDataFetcherTests {
                 "The Great British Baking Show",
                 "The Office");
     }
+
+    @Test
+    void maxRatingIncludesLowerRatings() {
+        List<String> ratings = dgsQueryExecutor.executeAndExtractJsonPath(
+                "{ shows(maxRating: TV_Y7) { title rating } }",
+                "data.shows[*].rating");
+
+        // 4 TV_Y + 4 TV_Y7
+        assertThat(ratings).hasSize(8).containsOnly("TV_Y", "TV_Y7");
+    }
 }
