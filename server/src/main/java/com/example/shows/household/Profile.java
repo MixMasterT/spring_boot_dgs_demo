@@ -90,9 +90,34 @@ public class Profile {
     public MaturityRating getMaxRating() { return maxRating; }
     public String getAvatarKey() { return avatarKey; }
 
-    /** Read-only view; changes will go through methods that enforce the rules (Phase 2). */
+    /** Read-only view; changes go through the methods below, which enforce the rules. */
     public Set<Show> getHiddenShows() {
         return Collections.unmodifiableSet(hiddenShows);
+    }
+
+    /** Null removes the limit. */
+    public void changeMaxRating(MaturityRating rating) {
+        requireChild();
+        this.maxRating = rating;
+    }
+
+    public void hide(Show show) {
+        requireChild();
+        hiddenShows.add(show); // a Set: hiding twice is a no-op
+    }
+
+    public void unhide(Show show) {
+        hiddenShows.remove(show);
+    }
+
+    /**
+     * The entity protects its own rules, whoever calls it. The service checks the
+     * same thing first so it can return a friendly API error.
+     */
+    private void requireChild() {
+        if (profileType != ProfileType.CHILD) {
+            throw new IllegalStateException("Parental controls apply only to child profiles");
+        }
     }
 
     @Override
