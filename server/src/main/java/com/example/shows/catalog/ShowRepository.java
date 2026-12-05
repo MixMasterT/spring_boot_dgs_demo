@@ -6,6 +6,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Spring Data repository. This is only an interface: Spring generates the
@@ -23,6 +24,8 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
 
     List<Show> findAllByOrderByTitleAsc();
 
+    Optional<Show> findByTitle(String title);
+
     List<Show> findByTitleContainingIgnoreCaseOrderByTitleAsc(String text);
 
     List<Show> findByRatingInOrderByTitleAsc(Collection<MaturityRating> ratings);
@@ -30,13 +33,18 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
     List<Show> findByTitleContainingIgnoreCaseAndRatingInOrderByTitleAsc(String text,
                                                                         Collection<MaturityRating> ratings);
 
-    /** The shows hidden for one profile, without loading the Profile entity itself. */
+    /**
+     * Hidden shows for MANY profiles in one query (used by the DataLoader).
+     * "select new ..." builds a ProfileHiddenShow record per row: the profile id
+     * plus the Show entity, so the caller can group shows by profile.
+     */
     @Query("""
-            select h from Profile p join p.hiddenShows h
-            where p.id = :profileId
+            select new com.example.shows.catalog.ProfileHiddenShow(p.id, h)
+            from Profile p join p.hiddenShows h
+            where p.id in :profileIds
             order by h.title
             """)
-    List<Show> findHiddenFor(@Param("profileId") Long profileId);
+    List<ProfileHiddenShow> findHiddenForProfiles(@Param("profileIds") Collection<Long> profileIds);
 
     /**
      * When a name would get unreadable, write the query yourself in JPQL.

@@ -61,3 +61,28 @@ type Query {
 
     profile(id: ID!): Profile
 }
+
+"""
+Parental controls. Each mutation returns the updated profile, so clients can
+refresh their view from the response without a second query.
+
+Not yet checked: *who* is calling. Phase 4 adds login and requires an adult
+profile from the same household.
+"""
+type Mutation {
+    """
+    Set a child profile's maturity limit. Pass null to remove the limit.
+    """
+    setMaxRating(profileId: ID!, rating: MaturityRating): Profile!
+
+    """
+    Hide one show from a child profile. Hiding an already-hidden show is harmless.
+    """
+    hideShow(profileId: ID!, showId: ID!): Profile!
+
+    """
+    Make a hidden show visible again (subject to the profile's maturity limit).
+    Un-hiding a show that isn't hidden is harmless.
+    """
+    unhideShow(profileId: ID!, showId: ID!): Profile!
+}
