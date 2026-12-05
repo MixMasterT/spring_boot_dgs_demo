@@ -101,7 +101,7 @@ docker compose down -v                                  # stop and wipe the data
 ### Phase 2: GraphQL domain
 - [x] Domain schema: `Show`, `Profile`, `MaturityRating`, `ProfileType`
 - [x] Switch to codegen-generated types
-- [x] Mutations: `setMaxRating`, `setShowHidden`
+- [x] Mutations: `setMaxRating`, `hideShow`, `unhideShow`
 - [x] DataLoader for a profile's hidden shows (avoid N+1 queries)
 
 ### Phase 3: Server-driven UI
@@ -114,6 +114,8 @@ docker compose down -v                                  # stop and wipe the data
 - [ ] Spring Security: log in as an account, then choose a profile ("Who's watching?")
 - [ ] Optional profile PIN on adult profiles (`pin_hash`), so a child can't switch to a parent profile
 - [ ] `@PreAuthorize` on parent-only mutations
+- [ ] Household ownership check in `ParentalControlsService`: an adult can manage only children in their own household; cross-household ids return "not found" (prevents IDOR)
+- [ ] Scope the `profiles` query to the logged-in household
 - [ ] Server-side filtering of the child catalog by maturity limit and hidden shows
 
 ### Phase 5: Tests
