@@ -6,6 +6,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Spring Data repository. This is only an interface: Spring generates the
@@ -22,6 +23,8 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
     //   findByRatingIn...                  -> ... where s.rating in (?, ?, ...)
 
     List<Show> findAllByOrderByTitleAsc();
+
+    Optional<Show> findByTitle(String title);
 
     List<Show> findByTitleContainingIgnoreCaseOrderByTitleAsc(String text);
 
