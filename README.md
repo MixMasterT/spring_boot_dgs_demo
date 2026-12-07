@@ -64,6 +64,13 @@ Try:
 { shows { title releaseYear } }
 ```
 
+Demo logins (dev seed data only):
+
+| Household | Email | Password | Profiles (PIN) |
+|---|---|---|---|
+| Rivera | `rivera@example.com` | `rivera-demo` | Maria (1111), Daniel (2222), Sofia, Leo, Mia |
+| Chen | `chen@example.com` | `chen-demo` | Wei (3333), Lily |
+
 Useful commands:
 
 ```bash
@@ -104,12 +111,7 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Mutations: `setMaxRating`, `hideShow`, `unhideShow`
 - [x] DataLoader for a profile's hidden shows (avoid N+1 queries)
 
-### Phase 3: Server-driven UI
-- [ ] `UiComponent` interface and concrete component types
-- [ ] `screen(name)` query, with the server choosing components by role
-- [ ] Model components with sealed interfaces + pattern-matching `switch`
-
-### Phase 4: Roles and authorization
+### Phase 3: Roles and authorization
 - [ ] Flyway `V2`: account credentials (`email` unique, `password_hash` stored with BCrypt)
 - [ ] Spring Security: log in as an account, then choose a profile ("Who's watching?")
 - [ ] Optional profile PIN on adult profiles (`pin_hash`), so a child can't switch to a parent profile
@@ -117,6 +119,11 @@ docker compose down -v                                  # stop and wipe the data
 - [ ] Household ownership check in `ParentalControlsService`: an adult can manage only children in their own household; cross-household ids return "not found" (prevents IDOR)
 - [ ] Scope the `profiles` query to the logged-in household
 - [ ] Server-side filtering of the child catalog by maturity limit and hidden shows
+
+### Phase 4: Server-driven UI
+- [ ] `UiComponent` interface and concrete component types
+- [ ] `screen(name)` query, with the server choosing components by role
+- [ ] Model components with sealed interfaces + pattern-matching `switch`
 
 ### Phase 5: Tests
 - [ ] `DgsQueryExecutor` tests: child sees no restricted shows
