@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
 /**
- * A household. Login credentials arrive in Phase 4 (Flyway V2).
+ * A household, and the unit you log in as (email + password).
  *
  * The created_at column exists in the table but isn't mapped: the database
  * fills it in, and no code needs it yet. Hibernate's "validate" only checks
@@ -23,6 +23,12 @@ public class Account {
     @Column(nullable = false)
     private String name;
 
+    /** Login name. Nullable in the database: an account without one can't log in. */
+    private String email;
+
+    /** Never the password itself: a "{bcrypt}..." hash. No getter for logging/serializing by accident. */
+    private String passwordHash;
+
     protected Account() {
     }
 
@@ -32,6 +38,10 @@ public class Account {
 
     public Long getId() { return id; }
     public String getName() { return name; }
+    public String getEmail() { return email; }
+
+    /** Only for Spring Security's password check. */
+    public String passwordHashForAuthentication() { return passwordHash; }
 
     @Override
     public String toString() {
