@@ -2,21 +2,32 @@ package com.example.shows;
 
 import com.example.shows.catalog.ShowRepository;
 import com.example.shows.household.ProfileRepository;
+import com.example.shows.household.ProfileType;
+import com.example.shows.security.CurrentViewer;
+import com.example.shows.security.ViewerContext;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import graphql.ExecutionResult;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
 
 /**
  * Mutations really change the dev database (the service commits its own
  * transaction), so every test puts the data back in a finally block.
+ *
+ * DgsQueryExecutor skips HTTP, so there's no login or session here. Instead,
+ * @MockitoBean swaps the real CurrentViewer for a Mockito mock, and each test says
+ * who is calling. By default: Wei, the adult in the Chen household (Lily's parent).
  */
 @SpringBootTest
 class ParentalControlsMutationTests {
@@ -40,6 +51,23 @@ class ParentalControlsMutationTests {
     @Autowired DgsQueryExecutor dgsQueryExecutor;
     @Autowired ProfileRepository profiles;
     @Autowired ShowRepository shows;
+
+    @MockitoBean CurrentViewer currentViewer;
+
+    @BeforeEach
+    void loggedInAsWei() {
+        actAs("Chen Household", "Wei");
+    }
+
+    /** Make the mock CurrentViewer report this profile as the active one. */
+    private void actAs(String household, String name) {
+        var profile = profiles.findByAccount_NameAndDisplayName(household, name).orElseThrow();
+        var viewer = new ViewerContext(profile.getAccount().getId(), profile.getId(), profile.getProfileType());
+        reset(currentViewer);
+        when(currentViewer.get()).thenReturn(java.util.Optional.of(viewer));
+        when(currentViewer.require()).thenReturn(viewer);
+        when(currentViewer.isAdult()).thenReturn(profile.getProfileType() == ProfileType.ADULT);
+    }
 
     private String profileId(String household, String name) {
         return profiles.findByAccount_NameAndDisplayName(household, name).orElseThrow().getId().toString();
@@ -112,14 +140,65 @@ class ParentalControlsMutationTests {
 
     @Test
     void adultProfilesHaveNoParentalControls() {
+        // Wei targets himself: his own household, but an adult.
         ExecutionResult result = dgsQueryExecutor.execute(
-                SET_MAX_RATING, ratingVars(profileId("Rivera Household", "Maria"), "TV_Y"));
+                SET_MAX_RATING, ratingVars(profileId("Chen Household", "Wei"), "TV_Y"));
 
         assertThat(result.getErrors()).hasSize(1);
         assertThat(result.getErrors().get(0).getMessage()).contains("only to child profiles");
         // And nothing changed:
-        assertThat(profiles.findByAccount_NameAndDisplayName("Rivera Household", "Maria")
+        assertThat(profiles.findByAccount_NameAndDisplayName("Chen Household", "Wei")
                 .orElseThrow().getMaxRating()).isNull();
+    }
+
+    // ------------------------------------------------------------ household ownership
+
+    @Test
+    void adultCannotManageAnotherHouseholdsChild() {
+        // Wei (Chen) targets Leo (Rivera): reported as "not found", and Leo is untouched.
+        ExecutionResult result = dgsQueryExecutor.execute(
+                SET_MAX_RATING, ratingVars(profileId("Rivera Household", "Leo"), "TV_MA"));
+
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0).getMessage()).contains("not found");
+        assertThat(profiles.findByAccount_NameAndDisplayName("Rivera Household", "Leo")
+                .orElseThrow().getMaxRating()).hasToString("TV_Y7");
+    }
+
+    @Test
+    void anotherHouseholdsAdultAlsoLooksNotFound() {
+        // Wei targets Maria (Rivera adult): "not found", NOT "only child profiles",
+        // which would reveal that profile exists and is an adult.
+        ExecutionResult result = dgsQueryExecutor.execute(
+                SET_MAX_RATING, ratingVars(profileId("Rivera Household", "Maria"), "TV_Y"));
+
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0).getMessage()).contains("not found");
+    }
+
+    @Test
+    void cannotHideShowsForAnotherHouseholdsChild() {
+        actAs("Rivera Household", "Maria");
+
+        ExecutionResult result = dgsQueryExecutor.execute(HIDE_SHOW, Map.of(
+                "profileId", profileId("Chen Household", "Lily"),
+                "showId", showId("Wednesday")));
+
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0).getMessage()).contains("not found");
+    }
+
+    @Test
+    void adultCanManageOwnHouseholdsChild() {
+        actAs("Rivera Household", "Maria");
+        String leo = profileId("Rivera Household", "Leo");
+        try {
+            String limit = dgsQueryExecutor.executeAndExtractJsonPath(
+                    SET_MAX_RATING, "data.setMaxRating.maxRating", ratingVars(leo, "TV_G"));
+            assertThat(limit).isEqualTo("TV_G");
+        } finally {
+            dgsQueryExecutor.execute(SET_MAX_RATING, ratingVars(leo, "TV_Y7"));
+        }
     }
 
     @Test
@@ -128,5 +207,33 @@ class ParentalControlsMutationTests {
 
         assertThat(result.getErrors()).hasSize(1);
         assertThat(result.getErrors().get(0).getMessage()).contains("not found");
+    }
+
+    // ------------------------------------------------------------ @PreAuthorize
+
+    @Test
+    void childCannotChangeParentalControls() {
+        actAs("Chen Household", "Lily");
+
+        ExecutionResult result = dgsQueryExecutor.execute(
+                SET_MAX_RATING, ratingVars(profileId("Chen Household", "Lily"), null));
+
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0).getMessage()).containsIgnoringCase("denied");
+        // Lily's limit is untouched:
+        assertThat(profiles.findByAccount_NameAndDisplayName("Chen Household", "Lily")
+                .orElseThrow().getMaxRating()).hasToString("TV_14");
+    }
+
+    @Test
+    void nobodyLoggedInCannotHideShows() {
+        reset(currentViewer); // a bare mock: get() is empty, isAdult() is false
+
+        ExecutionResult result = dgsQueryExecutor.execute(HIDE_SHOW, Map.of(
+                "profileId", profileId("Chen Household", "Lily"),
+                "showId", showId("Wednesday")));
+
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0).getMessage()).containsIgnoringCase("denied");
     }
 }
