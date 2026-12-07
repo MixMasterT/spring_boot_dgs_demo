@@ -77,10 +77,15 @@ type Query {
     shows(titleFilter: String, maxRating: MaturityRating): [Show!]!
 
     """
-    All profiles. Temporary: from Phase 3 on, profiles are scoped to the logged-in household.
+    The profiles in your household, in creation order. Requires login.
+    (Same list as viewer.household.profiles.)
     """
     profiles: [Profile!]!
 
+    """
+    One profile in your household. Null if it doesn't exist OR belongs to another
+    household: the two cases look the same on purpose.
+    """
     profile(id: ID!): Profile
 
     """

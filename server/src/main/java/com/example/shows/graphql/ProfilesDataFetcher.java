@@ -3,13 +3,14 @@ package com.example.shows.graphql;
 import com.example.shows.codegen.types.Profile;
 import com.example.shows.codegen.types.Show;
 import com.example.shows.household.ProfileRepository;
+import com.example.shows.security.CurrentViewer;
+import com.example.shows.security.ViewerContext;
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import org.dataloader.DataLoader;
-import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -18,24 +19,31 @@ import java.util.concurrent.CompletableFuture;
 public class ProfilesDataFetcher {
 
     private final ProfileRepository profileRepository;
+    private final CurrentViewer currentViewer;
 
-    public ProfilesDataFetcher(ProfileRepository profileRepository) {
+    public ProfilesDataFetcher(ProfileRepository profileRepository, CurrentViewer currentViewer) {
         this.profileRepository = profileRepository;
+        this.currentViewer = currentViewer;
     }
 
-    /** Temporary: every profile in every household (Phase 3 scopes this to the logged-in household). */
+    /** The viewer's household only. The filter is in the SQL, not applied afterwards in Java. */
     @DgsQuery
     public List<Profile> profiles() {
-        return profileRepository.findAll(Sort.by("id")).stream()
+        ViewerContext viewer = currentViewer.require();
+        return profileRepository.findByAccountIdOrderByIdAsc(viewer.accountId()).stream()
                 .map(GraphQlMapper::toGraphQl)
                 .toList();
     }
 
-    /** Unknown or malformed id -> null, which the schema allows (profile(id: ID!): Profile). */
+    /**
+     * Unknown id, malformed id, or another household's id -> null. All three look the same,
+     * so the query can't be used to discover which profile ids exist (prevents IDOR).
+     */
     @DgsQuery
     public Profile profile(@InputArgument String id) {
+        ViewerContext viewer = currentViewer.require();
         return GraphQlMapper.parseId(id)
-                .flatMap(profileRepository::findById)
+                .flatMap(profileId -> profileRepository.findByIdAndAccountId(profileId, viewer.accountId()))
                 .map(GraphQlMapper::toGraphQl)
                 .orElse(null);
     }

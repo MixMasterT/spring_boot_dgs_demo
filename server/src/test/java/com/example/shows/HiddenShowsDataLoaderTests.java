@@ -1,12 +1,16 @@
 package com.example.shows;
 
+import com.example.shows.household.ProfileRepository;
+import com.example.shows.security.CurrentViewer;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 
@@ -21,9 +25,16 @@ class HiddenShowsDataLoaderTests {
 
     @Autowired DgsQueryExecutor dgsQueryExecutor;
     @Autowired EntityManagerFactory entityManagerFactory;
+    @Autowired ProfileRepository profiles;
+    @MockitoBean CurrentViewer currentViewer; // a mock: adds no queries of its own
+
+    @BeforeEach
+    void loggedInAsMaria() {
+        TestViewers.actAs(currentViewer, profiles, "Rivera Household", "Maria");
+    }
 
     @Test
-    void hiddenShowsForAllProfilesTakeTwoQueriesNotEight() {
+    void hiddenShowsForAllProfilesTakeTwoQueriesNotSix() {
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         stats.clear();
 
@@ -31,8 +42,8 @@ class HiddenShowsDataLoaderTests {
                 "{ profiles { displayName hiddenShows { title } } }",
                 "data.profiles[*].hiddenShows[*].title");
 
-        // 1 query for the 7 profiles + 1 batched query for all their hidden shows.
-        // Before the DataLoader this was 1 + 7 = 8.
+        // 1 query for the household's 5 profiles + 1 batched query for all their hidden shows.
+        // Without the DataLoader it would be 1 + 5 = 6.
         assertThat(stats.getPrepareStatementCount()).isEqualTo(2);
         // And the answers are still right: Sofia hides Nailed It!, Leo hides Pokémon.
         assertThat(allHiddenTitles).containsExactlyInAnyOrder("Nailed It!", "Pokémon");

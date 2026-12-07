@@ -2,9 +2,7 @@ package com.example.shows;
 
 import com.example.shows.catalog.ShowRepository;
 import com.example.shows.household.ProfileRepository;
-import com.example.shows.household.ProfileType;
 import com.example.shows.security.CurrentViewer;
-import com.example.shows.security.ViewerContext;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import graphql.ExecutionResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +17,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.when;
 
 /**
  * Mutations really change the dev database (the service commits its own
@@ -59,14 +56,8 @@ class ParentalControlsMutationTests {
         actAs("Chen Household", "Wei");
     }
 
-    /** Make the mock CurrentViewer report this profile as the active one. */
     private void actAs(String household, String name) {
-        var profile = profiles.findByAccount_NameAndDisplayName(household, name).orElseThrow();
-        var viewer = new ViewerContext(profile.getAccount().getId(), profile.getId(), profile.getProfileType());
-        reset(currentViewer);
-        when(currentViewer.get()).thenReturn(java.util.Optional.of(viewer));
-        when(currentViewer.require()).thenReturn(viewer);
-        when(currentViewer.isAdult()).thenReturn(profile.getProfileType() == ProfileType.ADULT);
+        TestViewers.actAs(currentViewer, profiles, household, name);
     }
 
     private String profileId(String household, String name) {
