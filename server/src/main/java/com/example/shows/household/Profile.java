@@ -50,6 +50,9 @@ public class Profile {
     @Column(nullable = false)
     private String avatarKey;
 
+    /** Optional "{bcrypt}..." hash of a PIN. Null means the profile isn't locked. */
+    private String pinHash;
+
     /**
      * Shows hidden for this profile, through the profile_hidden_show join table.
      * Collections are LAZY by default: the query runs the first time you touch the set,
@@ -81,6 +84,15 @@ public class Profile {
 
     public boolean isAdult() {
         return profileType == ProfileType.ADULT;
+    }
+
+    public boolean isPinProtected() {
+        return pinHash != null;
+    }
+
+    /** Only for checking a PIN with the PasswordEncoder; never expose it through the API. */
+    public String pinHashForVerification() {
+        return pinHash;
     }
 
     public Long getId() { return id; }

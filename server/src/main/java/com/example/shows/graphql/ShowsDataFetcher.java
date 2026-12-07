@@ -1,8 +1,9 @@
 package com.example.shows.graphql;
 
+import com.example.shows.catalog.CatalogService;
 import com.example.shows.catalog.MaturityRating;
-import com.example.shows.catalog.ShowRepository;
 import com.example.shows.codegen.types.Show;
+import com.example.shows.security.CurrentViewer;
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
@@ -10,19 +11,18 @@ import com.netflix.graphql.dgs.InputArgument;
 import java.util.List;
 
 /**
- * Resolves the {@code shows} query from the database.
- *
- * Constructor injection: Spring sees one constructor that needs a ShowRepository,
- * finds the generated repository, and passes it in. No @Autowired needed, and the
- * field can be final.
+ * Resolves the {@code shows} query: the catalog as the active profile is allowed to see it.
+ * The rules themselves live in CatalogService.
  */
 @DgsComponent
 public class ShowsDataFetcher {
 
-    private final ShowRepository showRepository;
+    private final CatalogService catalog;
+    private final CurrentViewer currentViewer;
 
-    public ShowsDataFetcher(ShowRepository showRepository) {
-        this.showRepository = showRepository;
+    public ShowsDataFetcher(CatalogService catalog, CurrentViewer currentViewer) {
+        this.catalog = catalog;
+        this.currentViewer = currentViewer;
     }
 
     /**
@@ -32,14 +32,8 @@ public class ShowsDataFetcher {
     @DgsQuery
     public List<Show> shows(@InputArgument String titleFilter,
                             @InputArgument MaturityRating maxRating) {
-        List<MaturityRating> ratings = (maxRating == null)
-                ? List.of(MaturityRating.values())
-                : maxRating.andBelow();
-
-        var entities = (titleFilter == null || titleFilter.isBlank())
-                ? showRepository.findByRatingInOrderByTitleAsc(ratings)
-                : showRepository.findByTitleContainingIgnoreCaseAndRatingInOrderByTitleAsc(titleFilter, ratings);
-
-        return entities.stream().map(GraphQlMapper::toGraphQl).toList();
+        return catalog.visibleShows(currentViewer.require(), titleFilter, maxRating).stream()
+                .map(GraphQlMapper::toGraphQl)
+                .toList();
     }
 }

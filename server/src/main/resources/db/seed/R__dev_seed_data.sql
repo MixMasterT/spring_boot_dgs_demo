@@ -44,24 +44,32 @@ insert into show (title, release_year, genre, rating, description) values
     ('Black Mirror',                         2011, 'Sci-Fi & Fantasy', 'TV_MA', 'Standalone stories about technology and its unsettling side effects.');
 
 -- ---------------------------------------------------------------- households
-insert into account (name) values
-    ('Rivera Household'),   -- 2 adults, 3 children
-    ('Chen Household');     -- 1 adult, 1 child (used to test cross-household access)
+-- Demo logins (dev only; documented in the README):
+--   rivera@example.com / rivera-demo     PINs: Maria 1111, Daniel 2222
+--   chen@example.com   / chen-demo       PIN:  Wei 3333
+-- Hashes are BCrypt. The {bcrypt} prefix tells Spring Security's
+-- DelegatingPasswordEncoder which algorithm produced the hash, so the algorithm
+-- can be changed later without breaking existing passwords.
+insert into account (name, email, password_hash) values
+    ('Rivera Household', 'rivera@example.com',   -- 2 adults, 3 children
+     '{bcrypt}$2b$10$K/wJ11oRR3/o2vFpByVK6./4PtWtFZArYxkjCXM4PYwyCWrcHAyv2'),
+    ('Chen Household',   'chen@example.com',     -- 1 adult, 1 child (used to test cross-household access)
+     '{bcrypt}$2b$10$sdefyXTKCUpqHzRzIANUz.EFHI98u6N0PcbE63fEGUvZLGLRtFVFm');
 
 -- Rows from a SELECT/JOIN come back in no guaranteed order, so the ids the
 -- database hands out would be unpredictable too. sort_order + ORDER BY makes
 -- the insert order (and therefore the ids) deterministic.
-insert into profile (account_id, display_name, profile_type, max_rating, avatar_key)
-select a.id, p.display_name, p.profile_type, p.max_rating, p.avatar_key
+insert into profile (account_id, display_name, profile_type, max_rating, avatar_key, pin_hash)
+select a.id, p.display_name, p.profile_type, p.max_rating, p.avatar_key, p.pin_hash
 from (values
-    (1, 'Rivera Household', 'Maria',  'ADULT', null,    'red-fox'),
-    (2, 'Rivera Household', 'Daniel', 'ADULT', null,    'green-owl'),
-    (3, 'Rivera Household', 'Sofia',  'CHILD', 'TV_PG', 'purple-cat'),
-    (4, 'Rivera Household', 'Leo',    'CHILD', 'TV_Y7', 'orange-tiger'),
-    (5, 'Rivera Household', 'Mia',    'CHILD', 'TV_Y',  'pink-bunny'),
-    (6, 'Chen Household',   'Wei',    'ADULT', null,    'blue-whale'),
-    (7, 'Chen Household',   'Lily',   'CHILD', 'TV_14', 'yellow-bee')
-) as p(sort_order, account_name, display_name, profile_type, max_rating, avatar_key)
+    (1, 'Rivera Household', 'Maria',  'ADULT', null,    'red-fox',      '{bcrypt}$2b$10$pojFtZsJTIciPRjsceqscufSSHPNu1C7pInlTkszTPZRio8bpBO4S'),
+    (2, 'Rivera Household', 'Daniel', 'ADULT', null,    'green-owl',    '{bcrypt}$2b$10$1OongXRKbiJHFZom4eDKm.F.NRrL0pB.yC1pHi3aTYQQTAD2QxCqq'),
+    (3, 'Rivera Household', 'Sofia',  'CHILD', 'TV_PG', 'purple-cat',   null),
+    (4, 'Rivera Household', 'Leo',    'CHILD', 'TV_Y7', 'orange-tiger', null),
+    (5, 'Rivera Household', 'Mia',    'CHILD', 'TV_Y',  'pink-bunny',   null),
+    (6, 'Chen Household',   'Wei',    'ADULT', null,    'blue-whale',   '{bcrypt}$2b$10$pkfFBDbfavw2s5QuU3YnVOwqwkPspwb7qESwK6J/xaBReN1pY189K'),
+    (7, 'Chen Household',   'Lily',   'CHILD', 'TV_14', 'yellow-bee',   null)
+) as p(sort_order, account_name, display_name, profile_type, max_rating, avatar_key, pin_hash)
 join account a on a.name = p.account_name
 order by p.sort_order;
 

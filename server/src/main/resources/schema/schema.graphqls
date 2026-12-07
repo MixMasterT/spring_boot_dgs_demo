@@ -42,34 +42,74 @@ type Profile {
     """
     avatarKey: String!
     """
+    True if selecting this profile requires a PIN. (The PIN itself is never exposed.)
+    """
+    pinProtected: Boolean!
+    """
     Shows a parent has hidden for this profile.
     """
     hiddenShows: [Show!]!
 }
 
+"""
+A household: the unit you log in as.
+"""
+type Household {
+    id: ID!
+    name: String!
+    profiles: [Profile!]!
+}
+
+"""
+Who is calling: the logged-in household, and the profile chosen on the
+"Who's watching?" screen (null until one is selected).
+"""
+type Viewer {
+    household: Household!
+    activeProfile: Profile
+}
+
 type Query {
     """
-    The catalog, sorted by title. Optional filters: a case-insensitive title match,
-    and a maximum rating (that rating and everything below it).
+    The catalog as the ACTIVE PROFILE may see it, sorted by title. Requires a selected
+    profile. A child's maturity limit and hidden shows always apply. Optional filters:
+    a case-insensitive title match, and a maximum rating, which can narrow the
+    profile's limit but never widen it.
     """
     shows(titleFilter: String, maxRating: MaturityRating): [Show!]!
 
     """
-    All profiles. Temporary: from Phase 4 on, profiles are scoped to the logged-in household.
+    The profiles in your household, in creation order. Requires login.
+    (Same list as viewer.household.profiles.)
     """
     profiles: [Profile!]!
 
+    """
+    One profile in your household. Null if it doesn't exist OR belongs to another
+    household: the two cases look the same on purpose.
+    """
     profile(id: ID!): Profile
+
+    """
+    Who is calling: the logged-in household and its active profile. Requires login.
+    """
+    viewer: Viewer!
 }
 
 """
 Parental controls. Each mutation returns the updated profile, so clients can
 refresh their view from the response without a second query.
 
-Not yet checked: *who* is calling. Phase 4 adds login and requires an adult
+Not yet checked: *who* is calling. Phase 3 adds login and requires an adult
 profile from the same household.
 """
 type Mutation {
+    """
+    "Who's watching?": make one of your household's profiles the active one for this
+    session. PIN-protected profiles require the correct pin.
+    """
+    selectProfile(profileId: ID!, pin: String): Profile!
+
     """
     Set a child profile's maturity limit. Pass null to remove the limit.
     """
