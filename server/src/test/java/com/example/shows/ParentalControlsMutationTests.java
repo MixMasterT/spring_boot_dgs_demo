@@ -180,6 +180,20 @@ class ParentalControlsMutationTests {
     }
 
     @Test
+    void cannotUnhideShowsForAnotherHouseholdsChild() {
+        // Wei (Chen) tries to un-hide Pokémon for Leo (Rivera): "not found", still hidden.
+        ExecutionResult result = dgsQueryExecutor.execute(UNHIDE_SHOW, Map.of(
+                "profileId", profileId("Rivera Household", "Leo"),
+                "showId", showId("Pokémon")));
+
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0).getMessage()).contains("not found");
+        assertThat(shows.findHiddenForProfiles(List.of(Long.valueOf(profileId("Rivera Household", "Leo")))))
+                .extracting(row -> row.show().getTitle())
+                .containsExactly("Pokémon");
+    }
+
+    @Test
     void adultCanManageOwnHouseholdsChild() {
         actAs("Rivera Household", "Maria");
         String leo = profileId("Rivera Household", "Leo");
