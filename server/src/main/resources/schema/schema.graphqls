@@ -71,8 +71,10 @@ type Viewer {
 
 type Query {
     """
-    The catalog, sorted by title. Optional filters: a case-insensitive title match,
-    and a maximum rating (that rating and everything below it).
+    The catalog as the ACTIVE PROFILE may see it, sorted by title. Requires a selected
+    profile. A child's maturity limit and hidden shows always apply. Optional filters:
+    a case-insensitive title match, and a maximum rating, which can narrow the
+    profile's limit but never widen it.
     """
     shows(titleFilter: String, maxRating: MaturityRating): [Show!]!
 

@@ -64,4 +64,21 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
             """)
     List<Show> findVisibleTo(@Param("profileId") Long profileId,
                              @Param("ratings") Collection<MaturityRating> ratings);
+
+    /**
+     * findVisibleTo plus a case-insensitive title match. Pass "" to match every title
+     * (like '%%' matches anything), so one query covers both cases.
+     */
+    @Query("""
+            select s from Show s
+            where s.rating in :ratings
+              and lower(s.title) like lower(concat('%', :title, '%'))
+              and s.id not in (
+                  select h.id from Profile p join p.hiddenShows h
+                  where p.id = :profileId)
+            order by s.title
+            """)
+    List<Show> findVisibleToMatching(@Param("profileId") Long profileId,
+                                     @Param("ratings") Collection<MaturityRating> ratings,
+                                     @Param("title") String title);
 }
