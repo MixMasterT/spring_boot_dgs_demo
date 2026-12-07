@@ -112,13 +112,13 @@ docker compose down -v                                  # stop and wipe the data
 - [x] DataLoader for a profile's hidden shows (avoid N+1 queries)
 
 ### Phase 3: Roles and authorization
-- [ ] Flyway `V2`: account credentials (`email` unique, `password_hash` stored with BCrypt)
-- [ ] Spring Security: log in as an account, then choose a profile ("Who's watching?")
-- [ ] Optional profile PIN on adult profiles (`pin_hash`), so a child can't switch to a parent profile
-- [ ] `@PreAuthorize` on parent-only mutations
-- [ ] Household ownership check in `ParentalControlsService`: an adult can manage only children in their own household; cross-household ids return "not found" (prevents IDOR)
-- [ ] Scope the `profiles` query to the logged-in household
-- [ ] Server-side filtering of the child catalog by maturity limit and hidden shows
+- [x] Flyway `V2`: account credentials (`email` unique, `password_hash` stored with BCrypt)
+- [x] Spring Security: log in as an account, then choose a profile ("Who's watching?")
+- [x] Optional profile PIN on adult profiles (`pin_hash`), so a child can't switch to a parent profile
+- [x] `@PreAuthorize` on parent-only mutations
+- [x] Household ownership check in `ParentalControlsService`: an adult can manage only children in their own household; cross-household ids return "not found" (prevents IDOR)
+- [x] Scope the `profiles` query to the logged-in household
+- [x] Server-side filtering of the child catalog by maturity limit and hidden shows
 
 ### Phase 4: Server-driven UI
 - [ ] `UiComponent` interface and concrete component types
