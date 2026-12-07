@@ -23,7 +23,7 @@ public class ProfilesDataFetcher {
         this.profileRepository = profileRepository;
     }
 
-    /** Temporary: every profile in every household (Phase 4 scopes this to the logged-in household). */
+    /** Temporary: every profile in every household (Phase 3 scopes this to the logged-in household). */
     @DgsQuery
     public List<Profile> profiles() {
         return profileRepository.findAll(Sort.by("id")).stream()

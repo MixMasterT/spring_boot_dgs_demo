@@ -55,7 +55,7 @@ type Query {
     shows(titleFilter: String, maxRating: MaturityRating): [Show!]!
 
     """
-    All profiles. Temporary: from Phase 4 on, profiles are scoped to the logged-in household.
+    All profiles. Temporary: from Phase 3 on, profiles are scoped to the logged-in household.
     """
     profiles: [Profile!]!
 
@@ -66,7 +66,7 @@ type Query {
 Parental controls. Each mutation returns the updated profile, so clients can
 refresh their view from the response without a second query.
 
-Not yet checked: *who* is calling. Phase 4 adds login and requires an adult
+Not yet checked: *who* is calling. Phase 3 adds login and requires an adult
 profile from the same household.
 """
 type Mutation {
