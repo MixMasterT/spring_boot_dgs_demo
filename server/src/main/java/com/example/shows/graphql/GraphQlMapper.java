@@ -39,6 +39,7 @@ final class GraphQlMapper {
                 .profileType(entity.getProfileType())
                 .maxRating(entity.getMaxRating())
                 .avatarKey(entity.getAvatarKey())
+                .pinProtected(entity.isPinProtected())
                 .build();
     }
 
