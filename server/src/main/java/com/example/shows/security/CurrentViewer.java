@@ -45,6 +45,14 @@ public class CurrentViewer {
                         .orElseGet(() -> new ViewerContext(account.getId(), null, null)));
     }
 
+    /**
+     * True only if someone is logged in AND their active profile is an adult.
+     * Used in @PreAuthorize expressions as "@currentViewer.isAdult()".
+     */
+    public boolean isAdult() {
+        return get().map(ViewerContext::isAdult).orElse(false);
+    }
+
     /** The viewer, or a PERMISSION_DENIED GraphQL error if nobody is logged in. */
     public ViewerContext require() {
         return get().orElseThrow(() -> new AccessDeniedException("Login required"));
