@@ -1,0 +1,96 @@
+# Server-driven UI: the vocabulary of components the server can send.
+#
+# The server decides WHICH components a screen has, in WHAT ORDER, and WITH WHAT DATA.
+# The client decides what each component LOOKS LIKE: it maps __typename to a React
+# component. No markup or code is ever sent, only typed data.
+#
+# DGS loads every *.graphqls file in this folder, so this file extends the schema
+# defined in schema.graphqls.
+
+"""
+Anything that can appear on a screen.
+
+id is stable and meaningful (e.g. "row:for-you", "rating:4"), not a database id: the
+client uses it as a React key, and it stays the same across refetches so the UI can
+update in place.
+"""
+interface UiComponent {
+    id: ID!
+}
+
+"""
+A screen: an ordered list of components chosen by the server for the active profile.
+"""
+type Screen {
+    name: String!
+    title: String!
+    components: [UiComponent!]!
+}
+
+# ------------------------------------------------------------------ viewing
+
+"""
+One large featured show at the top of a screen.
+"""
+type HeroBanner implements UiComponent {
+    id: ID!
+    show: Show!
+    """
+    Short line shown over the artwork, e.g. "Picked for Leo".
+    """
+    tagline: String
+}
+
+"""
+A titled, horizontally scrolling row of shows.
+"""
+type ShowRow implements UiComponent {
+    id: ID!
+    title: String!
+    shows: [Show!]!
+}
+
+# ------------------------------------------------------------------ layout
+
+"""
+A heading that introduces the components after it.
+"""
+type SectionHeader implements UiComponent {
+    id: ID!
+    title: String!
+    subtitle: String
+}
+
+# ------------------------------------------------------------------ parental controls
+# Only ever sent to an adult active profile. Each one carries exactly the data its
+# widget needs, and the client calls the matching mutation when the parent acts.
+
+"""
+Pick a child's maturity limit. The client calls setMaxRating(profile.id, rating).
+"""
+type RatingLimitSelector implements UiComponent {
+    id: ID!
+    profile: Profile!
+    """
+    The choices to offer, youngest first. Null (no limit) is also allowed.
+    """
+    options: [MaturityRating!]!
+}
+
+"""
+A show plus whether it's hidden for the profile a ShowVisibilityList is about.
+"""
+type ShowVisibility {
+    show: Show!
+    hidden: Boolean!
+}
+
+"""
+Per-show on/off switches for one child. Lists every show within the child's maturity
+limit, marking the hidden ones. The client calls hideShow / unhideShow on toggle.
+"""
+type ShowVisibilityList implements UiComponent {
+    id: ID!
+    profile: Profile!
+    shows: [ShowVisibility!]!
+}
