@@ -94,3 +94,19 @@ type ShowVisibilityList implements UiComponent {
     profile: Profile!
     shows: [ShowVisibility!]!
 }
+
+# ------------------------------------------------------------------ entry point
+
+extend type Query {
+    """
+    A screen built for the active profile. Requires a selected profile.
+
+    The client sends the same query for everyone; the server decides what's in it.
+    Children get shows they may watch. Adults also get a parental-controls section
+    for each child in their household.
+
+    Screen names are plain strings, so new screens can ship without a schema change.
+    Currently: "home".
+    """
+    screen(name: String!): Screen!
+}
