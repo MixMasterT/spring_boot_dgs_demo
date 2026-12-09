@@ -121,9 +121,9 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Server-side filtering of the child catalog by maturity limit and hidden shows
 
 ### Phase 4: Server-driven UI
-- [ ] `UiComponent` interface and concrete component types
-- [ ] `screen(name)` query, with the server choosing components by role
-- [ ] Model components with sealed interfaces + pattern-matching `switch`
+- [x] `UiComponent` interface and concrete component types
+- [x] `screen(name)` query, with the server choosing components by role
+- [x] Model components with sealed interfaces + pattern-matching `switch`
 
 ### Phase 5: Tests
 - [ ] `DgsQueryExecutor` tests: child sees no restricted shows
