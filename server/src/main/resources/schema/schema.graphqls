@@ -97,11 +97,11 @@ type Query {
 }
 
 """
-Parental controls. Each mutation returns the updated profile, so clients can
-refresh their view from the response without a second query.
+Profile selection and parental controls. Each mutation returns the updated profile,
+so clients can refresh their view from the response without a second query.
 
-Not yet checked: *who* is calling. Phase 3 adds login and requires an adult
-profile from the same household.
+Parental controls require an adult active profile, and work only on child profiles
+in the caller's own household (anything else is "not found").
 """
 type Mutation {
     """
