@@ -126,9 +126,11 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Model components with sealed interfaces + pattern-matching `switch`
 
 ### Phase 5: Tests
-- [ ] `DgsQueryExecutor` tests: child sees no restricted shows
-- [ ] Child receives no control components
-- [ ] Child calling a parent mutation is rejected
+- [x] `DgsQueryExecutor` tests: child sees no restricted shows (`ShowsDataFetcherTests`, `ScreenTests`)
+- [x] Child receives no control components (`ScreenTests`)
+- [x] Child calling a parent mutation is rejected (`ParentalControlsMutationTests`)
+- [x] End-to-end HTTP tests: real login form, session cookie, 401 for anonymous API calls, PIN, session-id rotation (`HttpSecurityTests`)
+- [x] Plain unit tests for domain rules, no Spring (`DomainTests`)
 
 ### Phase 6: Client
 - [ ] `web` service in Compose (Vite + React + TypeScript)
