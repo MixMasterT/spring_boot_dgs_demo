@@ -55,6 +55,7 @@ Prerequisite: Docker Desktop.
 docker compose up          # starts Postgres, then the API (the first run downloads dependencies and is slow)
 ```
 
+- Web app: http://localhost:5173
 - GraphiQL: http://localhost:8080/graphiql
 - GraphQL endpoint: http://localhost:8080/graphql
 
@@ -133,14 +134,15 @@ docker compose down -v                                  # stop and wipe the data
 - [x] Plain unit tests for domain rules, no Spring (`DomainTests`)
 
 ### Phase 6: Client
-- [ ] `web` service in Compose (Vite + React + TypeScript)
-- [ ] GraphQL client with fragments per component type
-- [ ] Component registry with an unknown-type fallback
-- [ ] "Who's watching?" profile switcher
+- [x] `web` service in Compose (Vite + React + TypeScript)
+- [x] GraphQL client with fragments per component type
+- [x] Component registry with an unknown-type fallback
+- [x] "Who's watching?" profile switcher
 
 ### Phase 7: Polish
 - [ ] Demo GIF: parent changes a limit → child's menu updates
 - [ ] Production-style multi-stage Dockerfile
+- [ ] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
 - [ ] CI: build and test on push
 
 ## Notes
