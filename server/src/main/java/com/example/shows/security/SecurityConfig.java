@@ -33,17 +33,19 @@ public class SecurityConfig {
                         .requestMatchers("/graphiql", "/graphiql/**", "/error").permitAll()
                         .anyRequest().authenticated())
 
-                // After logging in in a browser, land in GraphiQL.
-                .formLogin(form -> form.defaultSuccessUrl("/graphiql", false).permitAll())
+                // After logging in, ALWAYS go to "/" on whatever host the browser is using:
+                // through the web app that's the React app; directly on :8080 RootController
+                // forwards it to GraphiQL.
+                .formLogin(form -> form.defaultSuccessUrl("/", true).permitAll())
                 .logout(Customizer.withDefaults())
 
-                // CSRF: still ON for /login and /logout (the generated forms include the token).
+                // CSRF: ON for /login and /logout (the generated forms include the token).
                 // OFF for /graphql, which is protected instead by:
                 //  1. a SameSite=Strict session cookie: browsers don't attach it to requests
                 //     that start on another site (application.properties), and
                 //  2. /graphql accepting only JSON bodies, which another site can't send
                 //     cross-origin without a CORS preflight we never approve.
-                // Same approach as Apollo Server's CSRF prevention. It keeps GraphiQL usable.
+
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/graphql"))
 
                 // An API client that isn't logged in gets a plain 401, not a redirect to an HTML page.
