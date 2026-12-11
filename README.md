@@ -1,97 +1,214 @@
 # Shows DGS: permission-aware, server-driven UI with Netflix DGS
 
-A GraphQL service built with **Java 21, Spring Boot 4, and the [Netflix DGS framework](https://netflix.github.io/dgs/)** that decides *what the UI looks like* based on who is asking.
+A small streaming-catalog app where **the server decides what the UI looks like** for whoever is watching. The backend is **Java 21, Spring Boot 4 and the [Netflix DGS framework](https://netflix.github.io/dgs/)**; the frontend is **React + TypeScript**.
 
-Two profile types share one catalog of TV shows:
+A household logs in and picks a profile ("Who's watching?"):
 
-- **Parent (adult)** gets the full catalog **plus parental-control components**: set a child's maturity limit, hide specific shows.
-- **Child** gets **only a menu of shows to watch**, filtered by the limits a parent has set.
+- A **child** profile gets a home screen with only the shows it may watch: within its maturity limit, minus anything a parent has hidden.
+- An **adult** profile gets the same kind of home screen **plus a parental-controls section** for each child in the household: a maturity-limit picker and per-show visibility switches.
 
-The client never decides which controls to show. It asks for a screen, and the server returns an ordered list of typed UI components (a GraphQL interface with concrete types such as `ShowRow`, `HeroBanner`, `RatingLimitSelector`). The client renders whatever it receives. When a parent changes a setting, the child's screen changes too, with no client release needed.
+Both send the **same GraphQL query**. The server answers with an ordered list of typed UI components (`HeroBanner`, `ShowRow`, `RatingLimitSelector`, ...), and the client draws whatever it receives. When a parent changes a setting, the child's next screen reflects it, with no client change.
 
-> **Status:** work in progress. See the [roadmap](#roadmap) for what is done and what is next.
+I built this to learn Java and the Spring/DGS ecosystem properly (coming from TypeScript, Python and Elixir), working through it in phases: environment, data, GraphQL, security, server-driven UI, tests, client. The [roadmap](#roadmap) shows each phase, and [`docs/LEARNING.md`](docs/LEARNING.md) holds my notes on the Java concepts along the way.
 
-## What this project demonstrates
+> **Status:** backend, tests and web client are working end to end. Remaining work is polish and production packaging (see [Phase 7](#phase-7-polish)).
 
-- **Schema-first GraphQL with DGS:** queries, mutations, interfaces/unions, codegen, DataLoaders, and query tests.
-- **Server-driven UI:** UI components are modeled in the GraphQL schema, not as untyped JSON.
-- **Authorization enforced on the server:** role checks on mutations, and content filtering in the data layer, so a hand-written query can't get around the UI.
-- **Modern Java:** records, sealed interfaces, and pattern-matching `switch` (Java 21).
-- **A reproducible environment:** the whole stack runs in Docker. No local Java or Node install is needed.
+<!-- Screenshots: add images to docs/images/ and uncomment.
+![Who's watching?](docs/images/whos-watching.png)
+![Child home screen](docs/images/child-home.png)
+![Parent home screen with parental controls](docs/images/parent-home.png)
+-->
+
+## Contents
+
+- [What it demonstrates](#what-it-demonstrates)
+- [Architecture](#architecture)
+- [How a screen gets rendered](#how-a-screen-gets-rendered)
+- [Backend](#backend)
+- [Frontend](#frontend)
+- [Running locally](#running-locally)
+- [Tests](#tests)
+- [Design decisions](#design-decisions)
+- [Known limitations](#known-limitations)
+- [Roadmap](#roadmap)
+
+## What it demonstrates
+
+- **Schema-first GraphQL with DGS:** queries, mutations, an interface with five implementations, codegen-generated types, a DataLoader, and query tests with `DgsQueryExecutor`.
+- **Server-driven UI with typed components:** the component vocabulary is part of the GraphQL schema, not untyped JSON, and both the server (sealed interface + exhaustive `switch`) and the client (a TypeScript mapped type) fail to build if a component type isn't handled.
+- **Authorization enforced on the server:** login, profile selection with PINs, adult-only mutations via `@PreAuthorize`, household ownership checks, and catalog filtering in SQL, so a hand-written request can't get around the UI.
+- **Modern Java:** records, sealed interfaces, pattern-matching `switch`, text blocks, `Optional` chains.
+- **A reproducible environment:** the whole stack runs in Docker Compose. No local Java or Node install is needed.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Client["web (React + TypeScript), planned"]
-        R[Component registry<br/>__typename → React component]
+    B[Browser] --> V
+    subgraph web["web container (Node 24)"]
+        V["Vite dev server :5173<br/>serves the React app<br/>proxies /graphql, /login, /logout"]
     end
-    subgraph API["api (Spring Boot 4 + DGS 11)"]
-        G[/graphql/] --> F[Data fetchers]
-        F --> S[Screen builder<br/>role → components]
-        F --> J[JPA repositories]
+    subgraph api["api container (Java 21)"]
+        S[Spring Security<br/>session + filters] --> D[DGS data fetchers]
+        D --> SV[Services<br/>catalog, screens, parental controls]
+        SV --> R[JPA repositories]
     end
-    DB[(Postgres 18<br/>Flyway migrations + seed)]
-    R -- "query screen(name)" --> G
-    J --> DB
+    DB[("Postgres 18<br/>Flyway migrations + dev seed")]
+    V --> S
+    R --> DB
 ```
 
-## Tech stack
+The browser only ever talks to `localhost:5173`. Vite forwards API paths to Spring, so cookies, `SameSite=Strict` and CSRF behave exactly as they would on a single production server (Phase 7 replaces Vite with nginx for the same job).
 
 | Layer | Choice |
 |---|---|
-| Language | Java 21 (Eclipse Temurin) |
-| Framework | Spring Boot 4.0.x, Netflix DGS 11.x |
-| Build | Gradle (Kotlin DSL) via the Gradle wrapper |
-| Database | PostgreSQL 18, Flyway migrations, Spring Data JPA |
-| Client (planned) | React + TypeScript + Vite |
-| Runtime | Docker Compose |
+| Language | Java 21 (Eclipse Temurin), TypeScript |
+| Backend | Spring Boot 4.0.x, Netflix DGS 11.x, Spring Security, Spring Data JPA |
+| Build | Gradle (Kotlin DSL) via the Gradle wrapper; npm + Vite |
+| Database | PostgreSQL 18, Flyway migrations |
+| Frontend | React 19, Vite, plain `fetch` GraphQL client |
+| Runtime | Docker Compose (`db`, `api`, `web`) |
+
+## How a screen gets rendered
+
+Following a child profile (Leo) loading the home screen:
+
+1. **The browser loads the app.** Vite serves `index.html` and the JavaScript bundle, which already contains *every* component the app can draw, including the parent-only ones.
+2. **"Who am I?"** `App.tsx` runs the `viewer` query. The session cookie identifies the household; the session also remembers that Leo was selected.
+3. **"What's on my screen?"** `HomeScreen.tsx` sends `screen(name: "home")`, the same query an adult sends, with one fragment per component type.
+4. **The server decides.** `ScreenService` asks `CatalogService` for the shows Leo may watch (one SQL query: TV-Y and TV-Y7, minus hidden shows), builds a hero and one row per genre, and adds parental controls only for adult profiles. `ScreenMapper` turns those Java records into GraphQL types.
+5. **The response is data, not UI.** Each component is JSON with a `__typename` (`"HeroBanner"`, `"ShowRow"`, ...) and its fields. No markup or code crosses the network.
+6. **The client draws it.** `registry.tsx` maps each `__typename` to a React component already in the bundle, and passes the JSON in as props. An unknown type (added on the server after this client was built) is skipped instead of crashing the page.
+
+An adult's screen goes through the same steps; the response simply continues with `SectionHeader`, `RatingLimitSelector` and `ShowVisibilityList` components. Those call mutations (`setMaxRating`, `hideShow`, `unhideShow`) and then refetch the screen, which the server rebuilds from the new state.
+
+## Backend
+
+Code lives in `server/`, organized by feature under `com.example.shows`:
+
+| Package | Responsibility | Key classes |
+|---|---|---|
+| `catalog` | Shows and what a profile may watch | `Show` (entity), `ShowRepository`, `CatalogService`, `MaturityRating` |
+| `household` | Accounts (households), profiles, parental controls | `Account`, `Profile`, `ParentalControlsService` |
+| `security` | Login, the active profile, who is calling | `SecurityConfig`, `CurrentViewer`, `ViewerContext`, `ProfileSelectionService` |
+| `screen` | Server-driven UI: which components a profile gets | `ScreenComponent` (sealed), `ScreenService` |
+| `graphql` | The DGS layer: thin data fetchers + mapping | `*DataFetcher`, `HiddenShowsDataLoader`, `GraphQlMapper`, `ScreenMapper` |
+
+How the layers fit together:
+
+- **Schema first.** The API is defined in `src/main/resources/schema/` (`schema.graphqls` for the domain, `ui.graphqls` for the component vocabulary). DGS codegen generates Java types from it on every build; `typeMapping` makes the generated code reuse the domain enums instead of duplicating them.
+- **Storage types and API types are separate.** JPA entities never leave the service layer; data fetchers map them to the generated GraphQL types. A database change doesn't silently change the public API, and lazy-loaded relationships can't leak into a response.
+- **Thin data fetchers, rules in services.** `@DgsQuery` / `@DgsMutation` methods parse arguments and call a service. Services hold the rules and the `@Transactional` boundaries, so any future entry point (REST, a batch job) gets the same checks.
+- **Schema in Flyway, demo data apart.** `db/migration` holds versioned schema migrations that run everywhere; `db/seed` holds a repeatable dev-only seed (26 shows, two households) loaded only by the `dev` Spring profile. Hibernate runs with `ddl-auto=validate`: it checks the entities against the tables and never changes them.
+- **N+1 avoided where it shows up.** `Profile.hiddenShows` is resolved through a DGS DataLoader, so listing every profile with its hidden shows takes two SQL statements, not one per profile. A test counts the statements.
+
+Security model:
+
+1. **Login** is Spring Security form login against BCrypt hashes (stored with a `{bcrypt}` prefix so the algorithm can change later). Success creates a server-side session.
+2. **"Who's watching?"** `selectProfile` stores the active profile in the session. Adult profiles require their PIN, and selecting a profile issues a new session id (session fixation defense).
+3. **Every request** builds a `ViewerContext` (household + active profile) from the security context and the session.
+4. **Parental-control mutations** require an adult active profile (`@PreAuthorize("@currentViewer.isAdult()")`) and a child **in the caller's own household**. Anything outside the household is reported as "not found", so ids can't be probed.
+5. **Reads are scoped too:** `profiles` returns only your household, and `shows` / `screen` always apply the active profile's limit and hidden shows. The `maxRating` argument can narrow the catalog but never widen it.
+
+## Frontend
+
+Code lives in `web/src/`:
+
+| File | Role |
+|---|---|
+| `App.tsx` | Three states, all decided by asking the server: not logged in → `SignIn`, no profile → `WhoIsWatching`, otherwise → `HomeScreen` |
+| `api.ts` | A small GraphQL client: one JSON `POST` per operation, a `useQuery` hook, 401 → "not logged in" |
+| `graphql.ts` | Query and mutation documents, shared fragments, and the TypeScript types of the results |
+| `WhoIsWatching.tsx` | Profile picker; asks for a PIN on locked profiles |
+| `screen/HomeScreen.tsx` | Fetches `screen("home")` and renders each component in order; contains no role logic |
+| `screen/registry.tsx` | `__typename` → React component, with an unknown-type fallback |
+| `screen/*.tsx` | One component per GraphQL component type |
+
+Choices worth noting:
+
+- **No GraphQL client library, on purpose.** A plain `fetch` wrapper keeps every request visible while learning. Apollo Client or urql, with GraphQL Code Generator producing the TypeScript types from the schema, is the natural next step (see [known limitations](#known-limitations)).
+- **Fragments per component type.** One `screen` query asks for `__typename` and `id` on every component, then `...ShowRowFields`, `...RatingLimitSelectorFields`, and so on; each fragment applies only to its own type.
+- **Exhaustive registry.** The registry's TypeScript type requires an entry for every known component type, mirroring the sealed interface on the server.
+- **No artwork.** Show tiles are gradients generated from each title; avatars are an emoji on a color, chosen from the profile's `avatarKey`.
 
 ## Running locally
 
-Prerequisite: Docker Desktop.
+**Prerequisite:** Docker Desktop. Java and Node run inside containers.
 
 ```bash
-docker compose up          # starts Postgres, then the API (the first run downloads dependencies and is slow)
+docker compose up -d          # db, api and web
+docker compose logs -f api    # wait for "Started ShowsDgsApplication"
 ```
 
-- Web app: http://localhost:5173
-- GraphiQL: http://localhost:8080/graphiql
-- GraphQL endpoint: http://localhost:8080/graphql
+The **first** start is slow (several minutes): the API container downloads Gradle and all Java dependencies, and the web container runs `npm install`. Both are cached in Docker volumes, so later starts take seconds.
 
-Try:
-
-```graphql
-{ shows { title releaseYear } }
-```
+| URL | What |
+|---|---|
+| http://localhost:5173 | The web app |
+| http://localhost:8080/graphiql | GraphiQL, for exploring the API directly (log in at http://localhost:8080/login first) |
 
 Demo logins (dev seed data only):
 
 | Household | Email | Password | Profiles (PIN) |
 |---|---|---|---|
-| Rivera | `rivera@example.com` | `rivera-demo` | Maria (1111), Daniel (2222), Sofia, Leo, Mia |
-| Chen | `chen@example.com` | `chen-demo` | Wei (3333), Lily |
+| Rivera | `rivera@example.com` | `rivera-demo` | Maria (1111), Daniel (2222), Sofia (TV-PG), Leo (TV-Y7), Mia (TV-Y) |
+| Chen | `chen@example.com` | `chen-demo` | Wei (3333), Lily (TV-14) |
 
-Useful commands:
+### A two-minute walkthrough
+
+1. Open http://localhost:5173, sign in as `rivera@example.com` / `rivera-demo`.
+2. Pick **Leo**: a hero picked for him and genre rows with only TV-Y and TV-Y7 shows. Pokémon is missing because a parent hid it.
+3. Switch profile (avatar at the top) to **Maria**, PIN `1111`: the same kind of screen plus **Parental controls** for Sofia, Leo and Mia.
+4. As Maria, uncheck **Bluey** under Leo, then switch back to Leo: Bluey is gone. Re-check it as Maria to undo.
+
+The same flow works in GraphiQL with `selectProfile`, `screen(name: "home")` and the mutations, which shows that the rules live in the API, not the client.
+
+### Useful commands
 
 ```bash
-docker compose restart api                              # pick up Java changes
-docker compose logs -f api                              # follow API logs
-docker compose run --rm api ./gradlew test              # run tests in the container
-docker compose down -v                                  # stop and wipe the database (re-seeds on next start)
+docker compose exec api ./gradlew test     # run all backend tests (needs the db container)
+docker compose exec web npm run typecheck  # strict TypeScript check of the web app
+docker compose restart api                 # pick up Java changes
+docker compose logs -f api                 # follow API logs
+docker compose down                        # stop everything (data is kept)
+docker compose down -v                     # stop and wipe the database; it re-seeds on next start
 ```
+
+## Tests
+
+67 tests in three layers:
+
+| Layer | Starts | Examples |
+|---|---|---|
+| Unit | nothing (plain `new`) | `DomainTests`: rating order, a child's limit, adults rejecting parental controls |
+| Integration | Spring + Postgres, no HTTP | `ShowsDataFetcherTests`, `ScreenTests`, `ParentalControlsMutationTests`: real GraphQL queries through `DgsQueryExecutor`, with the caller simulated by a mocked `CurrentViewer` |
+| End to end | a real server on a random port | `HttpSecurityTests`: the real login form, session cookies, 401 for anonymous API calls, PIN checks, session-id rotation |
+
+Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number of SQL statements (the N+1 fix can't silently regress), and `ParentalControlsMutationTests` checks that another household's child is "not found" rather than "forbidden".
 
 ## Design decisions
 
-- **Docker-only toolchain.** The API runs `./gradlew bootRun` inside `eclipse-temurin:21-jdk`, with source bind-mounted. Gradle caches and build output live in named volumes to keep bind-mount I/O low.
+- **Docker-only toolchain.** The API runs `./gradlew bootRun` inside `eclipse-temurin:21-jdk` with the source bind-mounted; Gradle caches, build output and `node_modules` live in named volumes to keep bind-mount I/O low (this was developed on an Intel Mac).
 - **Spring Boot 4.0.x, not 4.1.** The DGS starter currently supports Boot `>=4.0.0 <4.1.0`, so the Boot version is pinned to match.
-- **Gradle over Maven.** DGS codegen is built for Gradle first, and incremental builds keep rebuild times low.
-- **Postgres + Flyway instead of an in-memory DB.** Schema and seed data are versioned migrations, so `down -v` gives a clean, reproducible dataset.
-- **Schema and demo data are kept apart.** Versioned schema migrations (`db/migration`) run in every environment. The demo seed (`db/seed`) is loaded only by the `dev` profile, so it could never run in production.
-- **`profile_type` enum, not an `is_parent` flag.** Any adult profile can manage the child profiles in its own household, so no parent-to-child link table is needed. Seeding two households makes cross-household access testable.
-- **Data minimization.** Profiles store a display name, an avatar key, and a maturity limit. No date of birth or other personal details: no feature needs them, and children's data is legally sensitive.
-- **UI layout is computed, not stored.** The database holds only the state that components display and change (limits, hidden shows). Which components a viewer gets is decided in code for each request.
-- **UI components as GraphQL types.** Typed components give the client compile-time safety, and an unknown-type fallback lets the server ship new components without breaking older clients.
+- **Gradle over Maven.** DGS codegen is built for Gradle first, and incremental builds keep rebuilds fast.
+- **Postgres + Flyway instead of an in-memory database.** Schema and seed data are versioned, so `down -v` gives a clean, reproducible dataset.
+- **Schema and demo data are kept apart.** Schema migrations run in every environment; the demo seed is a dev-only repeatable migration and could never run in production.
+- **`profile_type` enum, not an `is_parent` flag.** Any adult can manage the children in their own household, so no parent-to-child link table is needed. Two seeded households make cross-household access testable.
+- **Data minimization.** Profiles store a display name, an avatar key and a maturity limit. No date of birth or other personal details: no feature needs them, and children's data is legally sensitive.
+- **Login per household, PIN per adult profile.** This mirrors how streaming services handle shared accounts; without the PIN, a child could simply pick a parent's profile.
+- **Cross-household access looks like "not found".** Returning "forbidden" would confirm that an id exists.
+- **CSRF.** Protection stays on for `/login` and `/logout`. For `/graphql` it's provided by a `SameSite=Strict` session cookie plus JSON-only requests (the same approach as Apollo Server's CSRF prevention), which keeps GraphiQL usable.
+- **Relative redirects.** Tomcat sends `Location: /` rather than a full URL, so redirects work unchanged behind a proxy (Vite now, nginx later).
+- **UI layout is computed, not stored.** The database holds only the state components display and change (limits, hidden shows). Which components a viewer gets is decided in code on every request.
+- **Components are sealed records on the server and an exhaustive registry on the client.** Adding a component type without handling it fails the build on both sides; an older client still skips types it doesn't know.
+
+## Known limitations
+
+- **Tests use the Compose database.** Spring tests run against the `db` container with the dev seed, so `docker compose up db` is required first. CI (Phase 7) would run Postgres as a service container; Testcontainers is another option.
+- **Client types are written by hand.** `web/src/graphql.ts` mirrors the schema manually; GraphQL Code Generator would generate it and catch drift at build time.
+- **No client cache.** Every mutation refetches the whole screen. That's simple and always correct, but Apollo's normalized cache would update in place.
+- **Development servers only.** The web app runs on the Vite dev server; production packaging (multi-stage Dockerfile, nginx) is Phase 7.
+- **Demo data.** Show titles are real, but ratings and genres are approximate.
 
 ## Roadmap
 
