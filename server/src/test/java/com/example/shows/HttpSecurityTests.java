@@ -130,12 +130,12 @@ class HttpSecurityTests {
     // ------------------------------------------------------------ logged in
 
     @Test
-    void loginRedirectsToGraphiqlAndOpensTheApi() throws Exception {
+    void loginRedirectsHomeAndOpensTheApi() throws Exception {
         HttpResponse<String> response = login("rivera@example.com", "rivera-demo");
 
         assertThat(response.statusCode()).isEqualTo(302);
         assertThat(response.headers().firstValue("Location")).hasValueSatisfying(
-                location -> assertThat(location).endsWith("/graphiql"));
+                location -> assertThat(URI.create(location).getPath()).isEqualTo("/")); // relative or absolute
 
         String household = JsonPath.read(graphql("{ viewer { household { name } } }").body(),
                 "$.data.viewer.household.name");

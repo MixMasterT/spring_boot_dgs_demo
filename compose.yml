@@ -38,8 +38,24 @@ services:
       db:
         condition: service_healthy
 
+  web:
+    image: node:24-alpine
+    working_dir: /app
+    # npm install is quick after the first run (node_modules lives in a volume).
+    command: sh -c "npm install && npm run dev"
+    environment:
+      API_URL: http://api:8080       # Vite proxies /graphql, /login, /logout here
+    ports:
+      - "5173:5173"                   # the web app: http://localhost:5173
+    volumes:
+      - ./web:/app                          # source, editable from the Mac
+      - web-node-modules:/app/node_modules  # dependencies stay off the bind mount
+    depends_on:
+      - api
+
 volumes:
   pgdata:
   gradle-cache:
   api-build:
   api-gradle-project:
+  web-node-modules:
