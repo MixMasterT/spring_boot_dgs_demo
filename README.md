@@ -19,6 +19,19 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 ![Parent home screen with parental controls](docs/images/parent-home.png)
 -->
 
+## Contents
+
+- [How to run this demo](#how-to-run-this-demo)
+- [What it demonstrates](#what-it-demonstrates)
+- [Architecture](#architecture)
+- [How a screen gets rendered](#how-a-screen-gets-rendered)
+- [Backend](#backend)
+- [Frontend](#frontend)
+- [Running locally](#running-locally)
+- [Tests](#tests)
+- [Design decisions](#design-decisions)
+- [Known limitations](#known-limitations)
+- [Roadmap](#roadmap)
 ## How to run this demo
 
 **You need:**
@@ -70,20 +83,6 @@ docker compose down -v    # stop and wipe the database; it is re-seeded on the n
 - *The page shows an error right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then reload.
 - *"Port is already allocated":* another program is using 5173, 8080 or 5432. Stop it, or change the left-hand port in `compose.yml` (for example `"5174:5173"`).
 - *The first start fails partway through a download:* run `docker compose up -d` again; finished downloads are cached.
-
-## Contents
-
-- [How to run this demo](#how-to-run-this-demo)
-- [What it demonstrates](#what-it-demonstrates)
-- [Architecture](#architecture)
-- [How a screen gets rendered](#how-a-screen-gets-rendered)
-- [Backend](#backend)
-- [Frontend](#frontend)
-- [Running locally](#running-locally)
-- [Tests](#tests)
-- [Design decisions](#design-decisions)
-- [Known limitations](#known-limitations)
-- [Roadmap](#roadmap)
 
 ## What it demonstrates
 
