@@ -13,6 +13,8 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 
 > **Status:** backend, tests and web client are working end to end. Remaining work is polish and production packaging (see [Phase 7](#phase-7-polish)).
 
+![Parent hides a show; the child's home screen updates](docs/images/demo.gif)
+
 ## Contents
 
 - [How to run this demo](#how-to-run-this-demo)
