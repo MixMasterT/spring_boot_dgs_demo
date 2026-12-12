@@ -13,12 +13,6 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 
 > **Status:** backend, tests and web client are working end to end. Remaining work is polish and production packaging (see [Phase 7](#phase-7-polish)).
 
-<!-- Screenshots: add images to docs/images/ and uncomment.
-![Who's watching?](docs/images/whos-watching.png)
-![Child home screen](docs/images/child-home.png)
-![Parent home screen with parental controls](docs/images/parent-home.png)
--->
-
 ## Contents
 
 - [How to run this demo](#how-to-run-this-demo)
@@ -83,6 +77,10 @@ docker compose down -v    # stop and wipe the database; it is re-seeded on the n
 - *The page shows an error right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then reload.
 - *"Port is already allocated":* another program is using 5173, 8080 or 5432. Stop it, or change the left-hand port in `compose.yml` (for example `"5174:5173"`).
 - *The first start fails partway through a download:* run `docker compose up -d` again; finished downloads are cached.
+
+![Who's watching?](docs/images/whos-watching.png)
+![Child home screen](docs/images/child-home.png)
+![Parent home screen with parental controls](docs/images/parent-home.png)
 
 ## What it demonstrates
 
