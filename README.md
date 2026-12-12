@@ -80,7 +80,7 @@ docker compose down -v    # stop and wipe the database; it is re-seeded on the n
 
 ![Who's watching?](docs/images/whos-watching.png)
 ![Child home screen](docs/images/child-home.png)
-![Parent home screen with parental controls](docs/images/parent-home.png)
+![Parent home screen with parental controls](docs/images/parent-control.png)
 
 ## What it demonstrates
 
