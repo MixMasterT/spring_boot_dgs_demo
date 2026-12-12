@@ -19,8 +19,61 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 ![Parent home screen with parental controls](docs/images/parent-home.png)
 -->
 
+## How to run this demo
+
+**You need:**
+
+- **Docker Desktop**, running (or another Docker engine with Compose v2, such as OrbStack, Colima or Rancher Desktop). Allow it at least 4 GB of memory; 6 GB or more is more comfortable.
+- **Git**, to clone the repository.
+- Ports **5173**, **8080** and **5432** free on your machine.
+
+Java, Node and Postgres are not needed on your machine: each runs in its own container.
+
+**1. Clone and start the stack**
+
+```bash
+git clone https://github.com/MixMasterT/spring_boot_dgs_demo.git
+cd spring_boot_dgs_demo
+docker compose up -d
+```
+
+This starts three containers: `db` (Postgres), `api` (Spring Boot + DGS) and `web` (the React app).
+
+**2. Wait for the first start to finish**
+
+The first run downloads Gradle, the Java dependencies and the npm packages, which takes a few minutes. Follow it with:
+
+```bash
+docker compose logs -f api
+```
+
+The API is ready when the log shows `Started ShowsDgsApplication`. Press `Ctrl-C` to stop following the log; the containers keep running. Later starts reuse the downloads and take seconds.
+
+**3. Open the app**
+
+Go to **http://localhost:5173**, click **Sign in**, and log in with `rivera@example.com` / `rivera-demo`. Then pick a profile:
+
+- **Leo** (a child) sees only shows rated TV-Y and TV-Y7.
+- **Maria** (an adult, PIN `1111`) sees the full catalog plus parental controls for each child.
+
+The [walkthrough](#a-two-minute-walkthrough) below shows the parent-changes-it, child-sees-it loop in four steps, and [demo logins](#running-locally) lists every account and PIN.
+
+**4. Stop it**
+
+```bash
+docker compose down       # stop everything; the data is kept
+docker compose down -v    # stop and wipe the database; it is re-seeded on the next start
+```
+
+**If something goes wrong**
+
+- *The page shows an error right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then reload.
+- *"Port is already allocated":* another program is using 5173, 8080 or 5432. Stop it, or change the left-hand port in `compose.yml` (for example `"5174:5173"`).
+- *The first start fails partway through a download:* run `docker compose up -d` again; finished downloads are cached.
+
 ## Contents
 
+- [How to run this demo](#how-to-run-this-demo)
 - [What it demonstrates](#what-it-demonstrates)
 - [Architecture](#architecture)
 - [How a screen gets rendered](#how-a-screen-gets-rendered)
