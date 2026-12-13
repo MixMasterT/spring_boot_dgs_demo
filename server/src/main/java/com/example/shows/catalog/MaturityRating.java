@@ -17,6 +17,11 @@ public enum MaturityRating {
     TV_14,
     TV_MA;
 
+    /** How the rating is written for people: TV_Y7 -> "TV-Y7". (The enum name is for code and the API.) */
+    public String label() {
+        return name().replace('_', '-');
+    }
+
     /** This rating and every rating below it, e.g. TV_PG -> [TV_Y, TV_Y7, TV_G, TV_PG]. */
     public List<MaturityRating> andBelow() {
         return Arrays.stream(values())
