@@ -18,16 +18,17 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 ## Contents
 
 - [How to run this demo](#how-to-run-this-demo)
+- [Screenshots](#screenshots)
 - [What it demonstrates](#what-it-demonstrates)
 - [Architecture](#architecture)
 - [How a screen gets rendered](#how-a-screen-gets-rendered)
 - [Backend](#backend)
 - [Frontend](#frontend)
-- [Running locally](#running-locally)
 - [Tests](#tests)
 - [Design decisions](#design-decisions)
 - [Known limitations](#known-limitations)
 - [Roadmap](#roadmap)
+
 ## How to run this demo
 
 **You need:**
@@ -60,12 +61,21 @@ The API is ready when the log shows `Started ShowsDgsApplication`. Press `Ctrl-C
 
 **3. Open the app**
 
-Go to **http://localhost:5173**, click **Sign in**, and log in with `rivera@example.com` / `rivera-demo`. Then pick a profile:
+Go to **http://localhost:5173**, click **Sign in**, and log in with one of the demo accounts (dev seed data only):
 
-- **Leo** (a child) sees only shows rated TV-Y and TV-Y7.
-- **Maria** (an adult, PIN `1111`) sees the full catalog plus parental controls for each child.
+| Household | Email | Password | Profiles (PIN) |
+|---|---|---|---|
+| Rivera | `rivera@example.com` | `rivera-demo` | Maria (1111), Daniel (2222), Sofia (TV-PG), Leo (TV-Y7), Mia (TV-Y) |
+| Chen | `chen@example.com` | `chen-demo` | Wei (3333), Lily (TV-14) |
 
-The [walkthrough](#a-two-minute-walkthrough) below shows the parent-changes-it, child-sees-it loop in four steps, and [demo logins](#running-locally) lists every account and PIN.
+### A two-minute walkthrough
+
+1. Sign in as `rivera@example.com` / `rivera-demo`.
+2. Pick **Leo**: a hero picked for him and genre rows with only TV-Y and TV-Y7 shows. Pokémon is missing because a parent hid it.
+3. Switch profile (avatar at the top) to **Maria**, PIN `1111`: the same kind of screen plus **Parental controls** for Sofia, Leo and Mia.
+4. As Maria, uncheck **Bluey** under Leo, then switch back to Leo: Bluey is gone. Re-check it as Maria to undo.
+
+To explore the API directly, log in at http://localhost:8080/login and you'll land in **GraphiQL**. The same flow works there with `selectProfile`, `screen(name: "home")` and the mutations, which shows that the rules live in the API, not the client.
 
 **4. Stop it**
 
@@ -74,15 +84,33 @@ docker compose down       # stop everything; the data is kept
 docker compose down -v    # stop and wipe the database; it is re-seeded on the next start
 ```
 
+**Other useful commands**
+
+```bash
+docker compose exec api ./gradlew test     # run all backend tests (needs the db container)
+docker compose exec web npm run typecheck  # strict TypeScript check of the web app
+docker compose restart api                 # pick up Java changes
+```
+
 **If something goes wrong**
 
 - *The page shows an error right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then reload.
 - *"Port is already allocated":* another program is using 5173, 8080 or 5432. Stop it, or change the left-hand port in `compose.yml` (for example `"5174:5173"`).
 - *The first start fails partway through a download:* run `docker compose up -d` again; finished downloads are cached.
 
-![Who's watching?](docs/images/whos-watching.png)
-![Child home screen](docs/images/child-home.png)
-![Parent home screen with parental controls](docs/images/parent-control.png)
+## Screenshots
+
+![The "Who's watching?" profile picker](docs/images/whos-watching.png)
+
+*"Who's watching?": the Rivera household's five profiles. Adult profiles (Maria, Daniel) are locked with a PIN.*
+
+![Leo's home screen](docs/images/child-home.png)
+
+*Leo's home screen. He is limited to TV-Y7, so every row holds only TV-Y and TV-Y7 shows, and the server sends no parental controls.*
+
+![Maria's home screen with parental controls](docs/images/parent-control.png)
+
+*Maria's home screen, further down: a maturity-limit picker and per-show switches for each child. Pokémon is hidden for Leo, so it's struck through here and missing from his screen.*
 
 ## What it demonstrates
 
@@ -183,52 +211,9 @@ Choices worth noting:
 - **Exhaustive registry.** The registry's TypeScript type requires an entry for every known component type, mirroring the sealed interface on the server.
 - **No artwork.** Show tiles are gradients generated from each title; avatars are an emoji on a color, chosen from the profile's `avatarKey`.
 
-## Running locally
-
-**Prerequisite:** Docker Desktop. Java and Node run inside containers.
-
-```bash
-docker compose up -d          # db, api and web
-docker compose logs -f api    # wait for "Started ShowsDgsApplication"
-```
-
-The **first** start is slow (several minutes): the API container downloads Gradle and all Java dependencies, and the web container runs `npm install`. Both are cached in Docker volumes, so later starts take seconds.
-
-| URL | What |
-|---|---|
-| http://localhost:5173 | The web app |
-| http://localhost:8080/graphiql | GraphiQL, for exploring the API directly (log in at http://localhost:8080/login first) |
-
-Demo logins (dev seed data only):
-
-| Household | Email | Password | Profiles (PIN) |
-|---|---|---|---|
-| Rivera | `rivera@example.com` | `rivera-demo` | Maria (1111), Daniel (2222), Sofia (TV-PG), Leo (TV-Y7), Mia (TV-Y) |
-| Chen | `chen@example.com` | `chen-demo` | Wei (3333), Lily (TV-14) |
-
-### A two-minute walkthrough
-
-1. Open http://localhost:5173, sign in as `rivera@example.com` / `rivera-demo`.
-2. Pick **Leo**: a hero picked for him and genre rows with only TV-Y and TV-Y7 shows. Pokémon is missing because a parent hid it.
-3. Switch profile (avatar at the top) to **Maria**, PIN `1111`: the same kind of screen plus **Parental controls** for Sofia, Leo and Mia.
-4. As Maria, uncheck **Bluey** under Leo, then switch back to Leo: Bluey is gone. Re-check it as Maria to undo.
-
-The same flow works in GraphiQL with `selectProfile`, `screen(name: "home")` and the mutations, which shows that the rules live in the API, not the client.
-
-### Useful commands
-
-```bash
-docker compose exec api ./gradlew test     # run all backend tests (needs the db container)
-docker compose exec web npm run typecheck  # strict TypeScript check of the web app
-docker compose restart api                 # pick up Java changes
-docker compose logs -f api                 # follow API logs
-docker compose down                        # stop everything (data is kept)
-docker compose down -v                     # stop and wipe the database; it re-seeds on next start
-```
-
 ## Tests
 
-67 tests in three layers:
+68 tests in three layers:
 
 | Layer | Starts | Examples |
 |---|---|---|
@@ -309,7 +294,7 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 - [x] "Who's watching?" profile switcher
 
 ### Phase 7: Polish
-- [ ] Demo GIF: parent changes a limit → child's menu updates
+- [x] Demo GIF: parent changes a limit → child's menu updates
 - [ ] Production-style multi-stage Dockerfile
 - [ ] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
 - [ ] CI: build and test on push
