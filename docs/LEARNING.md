@@ -80,3 +80,8 @@ select * from flyway_schema_history order by installed_rank;
 ```
 
 (In this project: `docker compose exec db psql -U dgs -d shows -c "select * from flyway_schema_history order by installed_rank;"`)
+
+### Serving the frontend from Spring Boot
+Spring Boot serves any files under `src/main/resources/static/` (also `public/`) at the root URL, with no code needed: `static/index.html` becomes `/`, `static/assets/app.js` becomes `/assets/app.js`. To ship a React/Vite app this way, the build runs `npm run build` and copies `web/dist/` into `static/` before Gradle packages the jar (a Gradle task, or a plugin like the Node Gradle plugin, can do both), so one `bootJar` contains the API and the frontend. Spring Security must allow the static paths without login, and a single-page app with client-side routes needs a fallback that returns `index.html` for unknown paths. Vite puts a content hash in asset file names (`app-3f9a1c.js`), so assets can be cached for a long time while `index.html` stays uncached; with a CDN such as CloudFront in front, almost every asset request is served from the CDN and rarely reaches the JVM.
+- **Pros:** one artifact to build, version and deploy; frontend and API are on the same origin, so no CORS setup and session cookies just work; the API and the UI that uses it can never be out of sync; production looks like local development.
+- **Cons:** frontend and backend always ship together (a CSS fix means redeploying the API); the Java build now depends on Node; without a CDN, the JVM spends work on static files; frontend and backend can't be scaled or rolled back separately.
