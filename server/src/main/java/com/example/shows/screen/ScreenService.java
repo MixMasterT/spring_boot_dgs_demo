@@ -119,7 +119,7 @@ public class ScreenService {
 
         for (Profile child : children) {
             Set<Long> hidden = hiddenIdsByChild.getOrDefault(child.getId(), Set.of());
-            String limit = child.getMaxRating() == null ? "No limit" : "Limit: " + child.getMaxRating();
+            String limit = child.getMaxRating() == null ? "No limit" : "Limit: " + child.getMaxRating().label();
 
             components.add(new Header("child:" + child.getId(), child.getDisplayName(), limit));
             components.add(new RatingSelector("rating:" + child.getId(), child, List.of(MaturityRating.values())));

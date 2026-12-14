@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { messageOf, NotLoggedInError, useQuery } from './api';
+import { ApiUnavailableError, messageOf, NotLoggedInError, useQuery } from './api';
 import { Avatar } from './Avatar';
 import { VIEWER_QUERY, type Viewer } from './graphql';
 import { HomeScreen } from './screen/HomeScreen';
@@ -17,6 +17,17 @@ export default function App() {
   const [switching, setSwitching] = useState(false);
 
   if (error instanceof NotLoggedInError) return <SignIn />;
+  if (error instanceof ApiUnavailableError) {
+    return (
+      <main className="signin">
+        <h1>Shows DGS</h1>
+        <p className="muted">The service is unavailable. Please try again later.</p>
+        <button className="button" onClick={() => void refetch()}>
+          Try again
+        </button>
+      </main>
+    );
+  }
   if (error) return <p className="error">{messageOf(error)}</p>;
   if (!data) return <p className="muted">Loading…</p>;
 

@@ -30,16 +30,19 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         // The GraphiQL page itself is public; its queries to /graphql are not.
-                        .requestMatchers("/graphiql", "/graphiql/**", "/error").permitAll()
+                        // GET /logout is AuthPagesController's "Sign out?" page.
+                        .requestMatchers("/graphiql", "/graphiql/**", "/error", "/logout").permitAll()
                         .anyRequest().authenticated())
 
+                // loginPage("/login"): the page is ours (AuthPagesController), styled like the
+                // app; Spring still handles POST /login, CSRF included.
                 // After logging in, ALWAYS go to "/" on whatever host the browser is using:
                 // through the web app that's the React app; directly on :8080 RootController
                 // forwards it to GraphiQL.
-                .formLogin(form -> form.defaultSuccessUrl("/", true).permitAll())
+                .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
                 .logout(Customizer.withDefaults())
 
-                // CSRF: ON for /login and /logout (the generated forms include the token).
+                // CSRF: ON for /login and /logout (AuthPagesController's forms include the token).
                 // OFF for /graphql, which is protected instead by:
                 //  1. a SameSite=Strict session cookie: browsers don't attach it to requests
                 //     that start on another site (application.properties), and

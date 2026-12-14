@@ -193,4 +193,63 @@ class HttpSecurityTests {
         assertThat(JsonPath.<List<String>>read(body, "$.errors[*].message"))
                 .anySatisfy(message -> assertThat(message).contains("not found"));
     }
+
+    // ------------------------------------------------------------ our login and logout pages
+
+    @Test
+    void loginPageIsTheAppsOwnAndCarriesACsrfToken() throws Exception {
+        String page = browser.send(HttpRequest.newBuilder(url("/login")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()).body();
+
+        assertThat(page).contains("Shows DGS", "Sign in to your household");
+        assertThat(CSRF_INPUT.matcher(page).find()).isTrue();
+    }
+
+    @Test
+    void failedLoginShowsAMessage() throws Exception {
+        login("rivera@example.com", "not-the-password");
+
+        String page = browser.send(HttpRequest.newBuilder(url("/login?error")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()).body();
+        assertThat(page).contains("Wrong email or password.");
+    }
+
+    @Test
+    void loginWithoutTheCsrfTokenIsRejected() throws Exception {
+        // Correct password, but no _csrf field: CSRF protection on /login is still on.
+        HttpResponse<String> response = browser.send(HttpRequest.newBuilder(url("/login"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                form("username", "rivera@example.com", "password", "rivera-demo")))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(graphql("{ viewer { household { name } } }").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void signingOutThroughTheLogoutPageEndsTheSession() throws Exception {
+        login("rivera@example.com", "rivera-demo");
+        assertThat(graphql("{ viewer { household { name } } }").statusCode()).isEqualTo(200);
+
+        // The "Sign out?" page carries its own CSRF token; submit its form.
+        String page = browser.send(HttpRequest.newBuilder(url("/logout")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()).body();
+        Matcher input = CSRF_INPUT.matcher(page);
+        assertThat(input.find()).isTrue();
+        Matcher value = VALUE_ATTR.matcher(input.group());
+        assertThat(value.find()).isTrue();
+
+        HttpResponse<String> response = browser.send(HttpRequest.newBuilder(url("/logout"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(form("_csrf", value.group(1))))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(response.headers().firstValue("Location")).hasValueSatisfying(
+                location -> assertThat(location).contains("/login?logout"));
+        assertThat(graphql("{ viewer { household { name } } }").statusCode()).isEqualTo(401);
+    }
 }

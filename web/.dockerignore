@@ -1,0 +1,6 @@
+# Build from sources and package-lock.json only, never from local installs or builds.
+node_modules/
+dist/
+.vite/
+Dockerfile
+.dockerignore

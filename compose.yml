@@ -53,6 +53,38 @@ services:
     depends_on:
       - api
 
+
+  # ---------------------------------------------------------------- production images
+  # In the "prod" profile, so a plain `docker compose up` ignores them. Start them with:
+  #   docker compose --profile prod up -d --build web-prod
+  # (naming web-prod starts only it and what it depends on: api-prod and db).
+  # The app is then at http://localhost:8000, next to the dev stack on :5173.
+
+  api-prod:
+    profiles: ["prod"]
+    build: ./server                   # multi-stage build from server/Dockerfile
+    image: shows-dgs-api
+    environment:
+      SPRING_PROFILES_ACTIVE: dev     # demo only: loads the seed data
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shows
+      SPRING_DATASOURCE_USERNAME: dgs
+      SPRING_DATASOURCE_PASSWORD: dgs
+    # No ports: only nginx talks to it, over the Compose network.
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web-prod:
+    profiles: ["prod"]
+    build: ./web                      # multi-stage build from web/Dockerfile: Vite build -> nginx
+    image: shows-dgs-web
+    environment:
+      API_UPSTREAM: api-prod:8080     # where nginx forwards /graphql, /login, /logout
+    ports:
+      - "8000:80"
+    depends_on:
+      - api-prod
+
 volumes:
   pgdata:
   gradle-cache:

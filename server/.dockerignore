@@ -1,0 +1,12 @@
+# Keep the build context small and the build reproducible: the image is built from
+# sources only, never from whatever happens to be in local build folders.
+build/
+.gradle/
+bin/
+out/
+.idea/
+.vscode/
+*.iml
+HELP.md
+Dockerfile
+.dockerignore

@@ -41,6 +41,12 @@ class DomainTests {
         assertThat(TV_MA.andBelow()).hasSize(MaturityRating.values().length);
     }
 
+    @Test
+    void labelIsHowPeopleWriteTheRating() {
+        assertThat(TV_Y7.label()).isEqualTo("TV-Y7");
+        assertThat(TV_MA.label()).isEqualTo("TV-MA");
+    }
+
     // ------------------------------------------------------------ Profile rules
 
     @Test
