@@ -13,20 +13,36 @@ export class NotLoggedInError extends Error {
   }
 }
 
+/**
+ * The API couldn't be reached: the network failed, or the proxy (Vite or nginx) answered
+ * with a 5xx, e.g. because the API is down or still starting.
+ */
+export class ApiUnavailableError extends Error {
+  constructor() {
+    super('The API is not reachable');
+  }
+}
+
 /** The request worked, but GraphQL reported errors (e.g. "Incorrect PIN"). */
 export class GraphQLRequestError extends Error {}
 
 export type Variables = Record<string, unknown>;
 
 export async function gql<T>(query: string, variables: Variables = {}): Promise<T> {
-  const response = await fetch('/graphql', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
-    body: JSON.stringify({ query, variables }),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ query, variables }),
+    });
+  } catch {
+    throw new ApiUnavailableError(); // no response at all (network down, server gone)
+  }
 
   if (response.status === 401) throw new NotLoggedInError();
+  if (response.status >= 500) throw new ApiUnavailableError();
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
   // GraphQL errors arrive with HTTP 200, inside the body.
@@ -67,5 +83,7 @@ export function useQuery<T>(query: string, variables: Variables = {}) {
 
 /** "Incorrect PIN" from a GraphQL error; a generic message for anything unexpected. */
 export function messageOf(error: unknown): string {
-  return error instanceof GraphQLRequestError ? error.message : 'Something went wrong. Please try again.';
+  if (error instanceof GraphQLRequestError) return error.message;
+  if (error instanceof ApiUnavailableError) return 'The service is unavailable. Please try again later.';
+  return 'Something went wrong. Please try again.';
 }
