@@ -24,7 +24,7 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 - [How a screen gets rendered](#how-a-screen-gets-rendered)
 - [Backend](#backend)
 - [Frontend](#frontend)
-- [Production image](#production-image)
+- [Production images](#production-images)
 - [Tests](#tests)
 - [Design decisions](#design-decisions)
 - [Known limitations](#known-limitations)
@@ -139,7 +139,7 @@ flowchart LR
     R --> DB
 ```
 
-The browser only ever talks to `localhost:5173`. Vite forwards API paths to Spring, so cookies, `SameSite=Strict` and CSRF behave exactly as they would on a single production server (Phase 7 replaces Vite with nginx for the same job).
+The browser only ever talks to `localhost:5173`. Vite forwards API paths to Spring, so cookies, `SameSite=Strict` and CSRF behave exactly as they would on a single production server (in the [production images](#production-images), nginx does the same job).
 
 | Layer | Choice |
 |---|---|
@@ -212,50 +212,44 @@ Choices worth noting:
 - **Exhaustive registry.** The registry's TypeScript type requires an entry for every known component type, mirroring the sealed interface on the server.
 - **No artwork.** Show tiles are gradients generated from each title; avatars are an emoji on a color, chosen from the profile's `avatarKey`.
 
-## Production image
+## Production images
 
-`docker compose` above is the **development** setup: it compiles and runs the source directly. For deployment, [`server/Dockerfile`](server/Dockerfile) builds a production image of the API in three stages:
+`docker compose up` above is the **development** setup: Gradle and Vite compile and serve the source directly. For deployment, each half of the app has a multi-stage Dockerfile that ships only what's needed to run:
 
-| Stage | Base image | What it does |
-|---|---|---|
-| `build` | `eclipse-temurin:21-jdk` | Runs DGS codegen, compiles, and packages the Spring Boot jar (tests run in CI, not here) |
-| `extract` | `eclipse-temurin:21-jre` | Splits the jar into layers with Spring Boot's `jarmode=tools` |
-| `runtime` | `eclipse-temurin:21-jre` | The image itself: JRE only, non-root user, one image layer per jar layer |
+| Image | Dockerfile | Stages | What ships |
+|---|---|---|---|
+| `shows-dgs-api` | [`server/Dockerfile`](server/Dockerfile) | JDK + Gradle build (codegen, compile, package) → split the Spring Boot jar into layers → JRE runtime | A JRE, the layered jar, a non-root user |
+| `shows-dgs-web` | [`web/Dockerfile`](web/Dockerfile) | Node build (`npm ci`, type-check, `vite build`) → nginx | nginx, the built files, [the nginx config](web/nginx.conf.template) |
 
-Libraries and the application's own classes end up in separate image layers, so after a code-only change only a small layer is rebuilt and pushed. No JDK, Gradle or source code ships in the final image.
+A few details:
 
-To build the image and run it on its own, with nothing else running (stop the development stack first with `docker compose down` if it's up, since it uses the same ports):
+- **Layered jar.** Spring Boot's `jarmode=tools` splits the jar so libraries and the application's own classes land in separate image layers. After a code-only change, only a small layer is rebuilt and pushed.
+- **nginx does what Vite's proxy does in development.** It serves the React app and forwards `/graphql`, `/login` and `/logout` to Spring, so the browser sees a single origin and the cookie, `SameSite` and CSRF setup is unchanged. The API's address is an environment variable (`API_UPSTREAM`), filled into the config when the container starts.
+- **Caching.** Vite puts a content hash in asset file names, so nginx lets browsers cache `/assets/*` for a year while `index.html` is never cached. A new release is picked up on the next page load.
+- **Tests run in CI, not in the image build.** The API's tests need Postgres; the web build does run the TypeScript type-check, so a type error fails the image build.
+
+**Build either image on its own:**
 
 ```bash
-# 1. Build the image (a few minutes the first time: Gradle and the dependencies download inside the build)
 docker build -t shows-dgs-api server/
-
-# 2. A network and a Postgres for it
-docker network create shows-demo
-docker run -d --name shows-db --network shows-demo \
-  -e POSTGRES_DB=shows -e POSTGRES_USER=dgs -e POSTGRES_PASSWORD=dgs \
-  postgres:18-alpine
-until docker exec shows-db pg_isready -h localhost -U dgs -d shows; do sleep 1; done
-
-# 3. The API
-docker run --rm -p 8080:8080 --network shows-demo \
-  -e SPRING_PROFILES_ACTIVE=dev \
-  -e SPRING_DATASOURCE_URL=jdbc:postgresql://shows-db:5432/shows \
-  -e SPRING_DATASOURCE_USERNAME=dgs -e SPRING_DATASOURCE_PASSWORD=dgs \
-  shows-dgs-api
+docker build -t shows-dgs-web web/
 ```
 
-Once the log shows `Started ShowsDgsApplication` (seconds, since nothing compiles at startup), log in at http://localhost:8080/login and you'll land in GraphiQL. The web app isn't part of this image; it gets its own production image with the nginx item in Phase 7.
-
-`SPRING_PROFILES_ACTIVE=dev` is set only to load the demo seed data; a real deployment would leave it out, and only the schema migrations would run. `Ctrl-C` stops the API. To clean up:
+**Run both production images locally.** They're defined in `compose.yml` under a `prod` profile, so a plain `docker compose up` ignores them:
 
 ```bash
-docker rm -f shows-db && docker network rm shows-demo
+docker compose --profile prod up -d --build web-prod
 ```
+
+Naming `web-prod` starts it and what it depends on (`api-prod` and `db`) and nothing else. The first build takes a few minutes; then the app is at **http://localhost:8000**, alongside the development stack on :5173 if that's running. Both are on `localhost`, so they share the browser's session cookie: logging in to one logs you out of the other.
+
+`SPRING_PROFILES_ACTIVE=dev` is set on `api-prod` only to load the demo seed data; a real deployment would leave it out, and only the schema migrations would run. In a real deployment these images would run on a platform such as Kubernetes or ECS (or the web files would go to S3 + CloudFront); the Compose profile is for checking that the images work together.
+
+To stop them: `docker compose --profile prod stop web-prod api-prod`.
 
 ## Tests
 
-68 tests in three layers:
+72 tests in three layers:
 
 | Layer | Starts | Examples |
 |---|---|---|
@@ -286,7 +280,7 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 - **Tests use the Compose database.** Spring tests run against the `db` container with the dev seed, so `docker compose up db` is required first. CI (Phase 7) would run Postgres as a service container; Testcontainers is another option.
 - **Client types are written by hand.** `web/src/graphql.ts` mirrors the schema manually; GraphQL Code Generator would generate it and catch drift at build time.
 - **No client cache.** Every mutation refetches the whole screen. That's simple and always correct, but Apollo's normalized cache would update in place.
-- **The web app has no production build yet.** The API has a [production image](#production-image), but the web app still runs on the Vite dev server; serving its built files from nginx is the remaining Phase 7 item.
+- **Production images are only run locally.** Both images build and run together under Compose, but there's no deployment target or CI pipeline yet.
 - **Demo data.** Show titles are real, but ratings and genres are approximate.
 
 ## Roadmap
@@ -337,8 +331,10 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 
 ### Phase 7: Polish
 - [x] Demo GIF: parent changes a limit → child's menu updates
-- [ ] Production-style multi-stage Dockerfile
-- [ ] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
+- [x] Production-style multi-stage Dockerfile
+- [x] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
+
+### Phase 8: Implement CI Steps
 - [ ] CI: build and test on push
 
 ## Notes
