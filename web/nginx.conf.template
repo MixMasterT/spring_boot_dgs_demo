@@ -1,0 +1,44 @@
+# The production version of the proxy in vite.config.ts: the browser talks to one
+# origin, nginx serves the React app and forwards the API paths to Spring. Cookies,
+# SameSite=Strict and the CSRF setup work exactly as in development.
+#
+# ${API_UPSTREAM} is filled in at container start (see the Dockerfile). Everything
+# written with a $ and no braces is an nginx variable and is left alone.
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Docker's built-in DNS. Resolving the API's name per request (instead of once at
+    # startup) means nginx still starts if the API isn't up yet, and follows it if the
+    # API container is restarted with a new address.
+    resolver 127.0.0.11 valid=10s;
+    set $api http://${API_UPSTREAM};
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # ---------------------------------------------------------------- API -> Spring
+    location /graphql  { proxy_pass $api; include /etc/nginx/conf.d/proxy-headers.inc; }
+    location /graphiql { proxy_pass $api; include /etc/nginx/conf.d/proxy-headers.inc; }
+    location = /login  { proxy_pass $api; include /etc/nginx/conf.d/proxy-headers.inc; }
+    location = /logout { proxy_pass $api; include /etc/nginx/conf.d/proxy-headers.inc; }
+
+    # ---------------------------------------------------------------- the React app
+    # Vite puts a content hash in asset file names (index-3f9a1c.js), so a changed file
+    # gets a new name: these can be cached for a year.
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header X-Content-Type-Options "nosniff";
+    }
+
+    # index.html must never be cached, or browsers would keep loading old asset names.
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff";
+        add_header Referrer-Policy "same-origin";
+    }
+}
