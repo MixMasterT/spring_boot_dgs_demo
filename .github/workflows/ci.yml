@@ -1,0 +1,103 @@
+# on every push, run the API tests against a real Postgres,
+# type-check and build the web app, and build both production images.
+name: CI
+
+on:
+  push:
+  workflow_dispatch: # allow manual runs from the Actions tab
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run that's still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API tests
+    runs-on: ubuntu-latest
+
+    # The CI equivalent of the db service in compose.yml: a Postgres container next to
+    # the job, reachable at localhost:5432. The job waits until it passes its healthcheck.
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: shows
+          POSTGRES_USER: dgs
+          POSTGRES_PASSWORD: dgs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U dgs -d shows"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # Same settings as the api service in compose.yml. The dev profile makes Flyway
+      # load the seed data the tests rely on.
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/shows
+      SPRING_DATASOURCE_USERNAME: dgs
+      SPRING_DATASOURCE_PASSWORD: dgs
+
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Caches Gradle's downloads between runs, and checks that the committed Gradle
+      # wrapper jar is an official one.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Run tests
+        run: ./gradlew test --no-daemon
+
+  web:
+    name: Web type-check and build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install exact dependencies
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build # tsc --noEmit && vite build
+
+  images:
+    name: Build production images
+    runs-on: ubuntu-latest
+    # Only worth building when the code they package passes.
+    needs: [api, web]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Built to prove the Dockerfiles work; not pushed anywhere.
+      - name: Build API image
+        run: docker build -t shows-dgs-api server/
+
+      - name: Build web image
+        run: docker build -t shows-dgs-web web/
