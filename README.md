@@ -11,7 +11,7 @@ Both send the **same GraphQL query**. The server answers with an ordered list of
 
 I built this to learn Java and the Spring/DGS ecosystem properly (coming from TypeScript, Python and Elixir), working through it in phases: environment, data, GraphQL, security, server-driven UI, tests, client. The [roadmap](#roadmap) shows each phase, and [`docs/LEARNING.md`](docs/LEARNING.md) holds my notes on the Java concepts along the way.
 
-> **Status:** backend, tests and web client are working end to end. Remaining work is polish and production packaging (see [Phase 7](#phase-7-polish)).
+> **Status:** Demo is fully functional and includes production Dockerfile and prod profile option with docker compose.
 
 ![Parent hides a show; the child's home screen updates](docs/images/demo.gif)
 
@@ -95,7 +95,7 @@ docker compose restart api                 # pick up Java changes
 
 **If something goes wrong**
 
-- *The page shows an error right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then reload.
+- *The app says "The service is unavailable" right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then click **Try again**.
 - *"Port is already allocated":* another program is using 5173, 8080 or 5432. Stop it, or change the left-hand port in `compose.yml` (for example `"5174:5173"`).
 - *The first start fails partway through a download:* run `docker compose up -d` again; finished downloads are cached.
 
@@ -148,7 +148,7 @@ The browser only ever talks to `localhost:5173`. Vite forwards API paths to Spri
 | Build | Gradle (Kotlin DSL) via the Gradle wrapper; npm + Vite |
 | Database | PostgreSQL 18, Flyway migrations |
 | Frontend | React 19, Vite, plain `fetch` GraphQL client |
-| Runtime | Docker Compose (`db`, `api`, `web`) |
+| Runtime | Docker Compose for development; production images on a JRE and on nginx |
 
 ## How a screen gets rendered
 
@@ -171,7 +171,7 @@ Code lives in `server/`, organized by feature under `com.example.shows`:
 |---|---|---|
 | `catalog` | Shows and what a profile may watch | `Show` (entity), `ShowRepository`, `CatalogService`, `MaturityRating` |
 | `household` | Accounts (households), profiles, parental controls | `Account`, `Profile`, `ParentalControlsService` |
-| `security` | Login, the active profile, who is calling | `SecurityConfig`, `CurrentViewer`, `ViewerContext`, `ProfileSelectionService` |
+| `security` | Login, the active profile, who is calling | `SecurityConfig`, `AuthPagesController`, `CurrentViewer`, `ViewerContext`, `ProfileSelectionService` |
 | `screen` | Server-driven UI: which components a profile gets | `ScreenComponent` (sealed), `ScreenService` |
 | `graphql` | The DGS layer: thin data fetchers + mapping | `*DataFetcher`, `HiddenShowsDataLoader`, `GraphQlMapper`, `ScreenMapper` |
 
@@ -185,7 +185,7 @@ How the layers fit together:
 
 Security model:
 
-1. **Login** is Spring Security form login against BCrypt hashes (stored with a `{bcrypt}` prefix so the algorithm can change later). Success creates a server-side session.
+1. **Login** is Spring Security form login against BCrypt hashes (stored with a `{bcrypt}` prefix so the algorithm can change later), on sign-in and sign-out pages styled like the app (`AuthPagesController`). Both forms carry a CSRF token. Success creates a server-side session.
 2. **"Who's watching?"** `selectProfile` stores the active profile in the session. Adult profiles require their PIN, and selecting a profile issues a new session id (session fixation defense).
 3. **Every request** builds a `ViewerContext` (household + active profile) from the security context and the session.
 4. **Parental-control mutations** require an adult active profile (`@PreAuthorize("@currentViewer.isAdult()")`) and a child **in the caller's own household**. Anything outside the household is reported as "not found", so ids can't be probed.
@@ -226,7 +226,7 @@ A few details:
 - **Layered jar.** Spring Boot's `jarmode=tools` splits the jar so libraries and the application's own classes land in separate image layers. After a code-only change, only a small layer is rebuilt and pushed.
 - **nginx does what Vite's proxy does in development.** It serves the React app and forwards `/graphql`, `/login` and `/logout` to Spring, so the browser sees a single origin and the cookie, `SameSite` and CSRF setup is unchanged. The API's address is an environment variable (`API_UPSTREAM`), filled into the config when the container starts.
 - **Caching.** Vite puts a content hash in asset file names, so nginx lets browsers cache `/assets/*` for a year while `index.html` is never cached. A new release is picked up on the next page load.
-- **Tests run in CI, not in the image build.** The API's tests need Postgres; the web build does run the TypeScript type-check, so a type error fails the image build.
+- **Tests aren't part of the image build.** The API's tests need Postgres, so they belong in CI ([Phase 8](#phase-8-continuous-integration)); the web build does run the TypeScript type-check, so a type error fails the image build.
 
 **Build either image on its own:**
 
@@ -271,13 +271,13 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 - **Login per household, PIN per adult profile.** This mirrors how streaming services handle shared accounts; without the PIN, a child could simply pick a parent's profile.
 - **Cross-household access looks like "not found".** Returning "forbidden" would confirm that an id exists.
 - **CSRF.** Protection stays on for `/login` and `/logout`. For `/graphql` it's provided by a `SameSite=Strict` session cookie plus JSON-only requests (the same approach as Apollo Server's CSRF prevention), which keeps GraphiQL usable.
-- **Relative redirects.** Tomcat sends `Location: /` rather than a full URL, so redirects work unchanged behind a proxy (Vite now, nginx later).
+- **Relative redirects.** Tomcat sends `Location: /` rather than a full URL, so redirects work unchanged behind a proxy (Vite in development, nginx in the production image).
 - **UI layout is computed, not stored.** The database holds only the state components display and change (limits, hidden shows). Which components a viewer gets is decided in code on every request.
 - **Components are sealed records on the server and an exhaustive registry on the client.** Adding a component type without handling it fails the build on both sides; an older client still skips types it doesn't know.
 
 ## Known limitations
 
-- **Tests use the Compose database.** Spring tests run against the `db` container with the dev seed, so `docker compose up db` is required first. CI (Phase 7) would run Postgres as a service container; Testcontainers is another option.
+- **Tests use the Compose database.** Spring tests run against the `db` container with the dev seed, so `docker compose up db` is required first. CI (Phase 8) would run Postgres as a service container; Testcontainers is another option.
 - **Client types are written by hand.** `web/src/graphql.ts` mirrors the schema manually; GraphQL Code Generator would generate it and catch drift at build time.
 - **No client cache.** Every mutation refetches the whole screen. That's simple and always correct, but Apollo's normalized cache would update in place.
 - **Production images are only run locally.** Both images build and run together under Compose, but there's no deployment target or CI pipeline yet.
@@ -330,7 +330,7 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 - [x] "Who's watching?" profile switcher
 
 ### Phase 7: Polish
-- [x] Demo GIF: parent changes a limit → child's menu updates
+- [x] Demo GIF: parent hides a show → child's home screen updates
 - [x] Production-style multi-stage Dockerfile
 - [x] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
 
