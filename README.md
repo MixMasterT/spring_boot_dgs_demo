@@ -1,5 +1,7 @@
 # Shows DGS: permission-aware, server-driven UI with Netflix DGS
 
+[![CI](https://github.com/MixMasterT/spring_boot_dgs_demo/actions/workflows/ci.yml/badge.svg)](https://github.com/MixMasterT/spring_boot_dgs_demo/actions/workflows/ci.yml)
+
 A small streaming-catalog app where **the server decides what the UI looks like** for whoever is watching. The backend is **Java 21, Spring Boot 4 and the [Netflix DGS framework](https://netflix.github.io/dgs/)**; the frontend is **React + TypeScript**.
 
 A household logs in and picks a profile ("Who's watching?"):
@@ -11,7 +13,7 @@ Both send the **same GraphQL query**. The server answers with an ordered list of
 
 I built this to learn Java and the Spring/DGS ecosystem properly (coming from TypeScript, Python and Elixir), working through it in phases: environment, data, GraphQL, security, server-driven UI, tests, client. The [roadmap](#roadmap) shows each phase, and [`docs/LEARNING.md`](docs/LEARNING.md) holds my notes on the Java concepts along the way.
 
-> **Status:** backend, tests and web client are working end to end. Remaining work is polish and production packaging (see [Phase 7](#phase-7-polish)).
+> **Status:** Demo is fully functional and includes production Dockerfile and prod profile option with docker compose. CI runs backend, frontend and browser end-to-end tests on every push, the last against the production images (see [Tests and CI](#tests-and-ci)).
 
 ![Parent hides a show; the child's home screen updates](docs/images/demo.gif)
 
@@ -25,7 +27,7 @@ I built this to learn Java and the Spring/DGS ecosystem properly (coming from Ty
 - [Backend](#backend)
 - [Frontend](#frontend)
 - [Production images](#production-images)
-- [Tests](#tests)
+- [Tests and CI](#tests-and-ci)
 - [Design decisions](#design-decisions)
 - [Known limitations](#known-limitations)
 - [Roadmap](#roadmap)
@@ -89,13 +91,15 @@ docker compose down -v    # stop and wipe the database; it is re-seeded on the n
 
 ```bash
 docker compose exec api ./gradlew test     # run all backend tests (needs the db container)
+docker compose exec web npm test           # run the frontend unit tests (Vitest)
+docker compose --profile prod build && docker compose --profile prod --profile e2e run --rm e2e   # browser end-to-end tests
 docker compose exec web npm run typecheck  # strict TypeScript check of the web app
 docker compose restart api                 # pick up Java changes
 ```
 
 **If something goes wrong**
 
-- *The page shows an error right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then reload.
+- *The app says "The service is unavailable" right after starting:* the API is probably still starting. Wait for `Started ShowsDgsApplication`, then click **Try again**.
 - *"Port is already allocated":* another program is using 5173, 8080 or 5432. Stop it, or change the left-hand port in `compose.yml` (for example `"5174:5173"`).
 - *The first start fails partway through a download:* run `docker compose up -d` again; finished downloads are cached.
 
@@ -119,6 +123,7 @@ docker compose restart api                 # pick up Java changes
 - **Server-driven UI with typed components:** the component vocabulary is part of the GraphQL schema, not untyped JSON, and both the server (sealed interface + exhaustive `switch`) and the client (a TypeScript mapped type) fail to build if a component type isn't handled.
 - **Authorization enforced on the server:** login, profile selection with PINs, adult-only mutations via `@PreAuthorize`, household ownership checks, and catalog filtering in SQL, so a hand-written request can't get around the UI.
 - **Modern Java:** records, sealed interfaces, pattern-matching `switch`, text blocks, `Optional` chains.
+- **Testing at every layer, in CI:** backend unit, integration and HTTP tests, frontend unit tests, and Playwright browser tests against the production images, all run on every push.
 - **A reproducible environment:** the whole stack runs in Docker Compose. No local Java or Node install is needed.
 
 ## Architecture
@@ -148,7 +153,7 @@ The browser only ever talks to `localhost:5173`. Vite forwards API paths to Spri
 | Build | Gradle (Kotlin DSL) via the Gradle wrapper; npm + Vite |
 | Database | PostgreSQL 18, Flyway migrations |
 | Frontend | React 19, Vite, plain `fetch` GraphQL client |
-| Runtime | Docker Compose (`db`, `api`, `web`) |
+| Runtime | Docker Compose for development; production images on a JRE and on nginx |
 
 ## How a screen gets rendered
 
@@ -171,7 +176,7 @@ Code lives in `server/`, organized by feature under `com.example.shows`:
 |---|---|---|
 | `catalog` | Shows and what a profile may watch | `Show` (entity), `ShowRepository`, `CatalogService`, `MaturityRating` |
 | `household` | Accounts (households), profiles, parental controls | `Account`, `Profile`, `ParentalControlsService` |
-| `security` | Login, the active profile, who is calling | `SecurityConfig`, `CurrentViewer`, `ViewerContext`, `ProfileSelectionService` |
+| `security` | Login, the active profile, who is calling | `SecurityConfig`, `AuthPagesController`, `CurrentViewer`, `ViewerContext`, `ProfileSelectionService` |
 | `screen` | Server-driven UI: which components a profile gets | `ScreenComponent` (sealed), `ScreenService` |
 | `graphql` | The DGS layer: thin data fetchers + mapping | `*DataFetcher`, `HiddenShowsDataLoader`, `GraphQlMapper`, `ScreenMapper` |
 
@@ -185,7 +190,7 @@ How the layers fit together:
 
 Security model:
 
-1. **Login** is Spring Security form login against BCrypt hashes (stored with a `{bcrypt}` prefix so the algorithm can change later). Success creates a server-side session.
+1. **Login** is Spring Security form login against BCrypt hashes (stored with a `{bcrypt}` prefix so the algorithm can change later), on sign-in and sign-out pages styled like the app (`AuthPagesController`). Both forms carry a CSRF token. Success creates a server-side session.
 2. **"Who's watching?"** `selectProfile` stores the active profile in the session. Adult profiles require their PIN, and selecting a profile issues a new session id (session fixation defense).
 3. **Every request** builds a `ViewerContext` (household + active profile) from the security context and the session.
 4. **Parental-control mutations** require an adult active profile (`@PreAuthorize("@currentViewer.isAdult()")`) and a child **in the caller's own household**. Anything outside the household is reported as "not found", so ids can't be probed.
@@ -226,7 +231,7 @@ A few details:
 - **Layered jar.** Spring Boot's `jarmode=tools` splits the jar so libraries and the application's own classes land in separate image layers. After a code-only change, only a small layer is rebuilt and pushed.
 - **nginx does what Vite's proxy does in development.** It serves the React app and forwards `/graphql`, `/login` and `/logout` to Spring, so the browser sees a single origin and the cookie, `SameSite` and CSRF setup is unchanged. The API's address is an environment variable (`API_UPSTREAM`), filled into the config when the container starts.
 - **Caching.** Vite puts a content hash in asset file names, so nginx lets browsers cache `/assets/*` for a year while `index.html` is never cached. A new release is picked up on the next page load.
-- **Tests run in CI, not in the image build.** The API's tests need Postgres; the web build does run the TypeScript type-check, so a type error fails the image build.
+- **Tests aren't part of the image build.** The API's tests need Postgres, so they run in [CI](#tests-and-ci) instead; the web build does run the TypeScript type-check, so a type error fails the image build.
 
 **Build either image on its own:**
 
@@ -247,17 +252,63 @@ Naming `web-prod` starts it and what it depends on (`api-prod` and `db`) and not
 
 To stop them: `docker compose --profile prod stop web-prod api-prod`.
 
-## Tests
+## Tests and CI
 
-72 tests in three layers:
+The test suite is a **proof of concept of a full testing setup**, not an attempt at complete coverage: every layer of the stack has real tests, from plain unit tests to a browser driving the production images, and CI runs all of them on every push.
 
-| Layer | Starts | Examples |
+### What's tested
+
+| Layer | Runs against | Tests |
 |---|---|---|
-| Unit | nothing (plain `new`) | `DomainTests`: rating order, a child's limit, adults rejecting parental controls |
-| Integration | Spring + Postgres, no HTTP | `ShowsDataFetcherTests`, `ScreenTests`, `ParentalControlsMutationTests`: real GraphQL queries through `DgsQueryExecutor`, with the caller simulated by a mocked `CurrentViewer` |
-| End to end | a real server on a random port | `HttpSecurityTests`: the real login form, session cookies, 401 for anonymous API calls, PIN checks, session-id rotation |
+| Backend unit | nothing: plain `new`, no Spring | `DomainTests`: rating order, a child's limit, adults rejecting parental controls |
+| Backend integration | Spring + Postgres, no HTTP | `ShowsDataFetcherTests`, `ScreenTests`, `ParentalControlsMutationTests` and others: real GraphQL queries through `DgsQueryExecutor`, with the caller simulated by a mocked `CurrentViewer` |
+| Backend HTTP | a real server on a random port | `HttpSecurityTests`: the login and logout pages, CSRF on `/login`, session cookies, 401 for anonymous API calls, PIN checks, session-id rotation |
+| Frontend unit | React components in jsdom (Vitest + React Testing Library), no backend | `registry.test.tsx`: known component types render, unknown ones are skipped; `App.test.tsx`: sign-in, "service unavailable" and "Who's watching?" screens from mocked API answers |
+| Browser end to end | Playwright (Chromium) against the production images: nginx, the API and Postgres | `e2e/tests/app.spec.ts`: a wrong password shows an error; a child's screen stays within its maturity limit with no parental controls; a parent hides a show and it disappears from the child's screen |
 
-Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number of SQL statements (the N+1 fix can't silently regress), and `ParentalControlsMutationTests` checks that another household's child is "not found" rather than "forbidden".
+That's 72 backend tests, 5 frontend unit tests and 3 browser tests. A few I'd point to:
+
+- `HiddenShowsDataLoaderTests` asserts the exact number of SQL statements, so the N+1 fix can't silently regress.
+- `ParentalControlsMutationTests` checks that another household's child is "not found" rather than "forbidden".
+- `HttpSecurityTests.loginWithoutTheCsrfTokenIsRejected` proves CSRF protection is still on for the login form.
+- The Playwright test for hiding a show covers the whole server-driven UI loop in a real browser: a parent's mutation changes what the server sends to the child.
+
+### CI pipeline
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push, on GitHub Actions:
+
+```mermaid
+flowchart LR
+    A["API tests<br/>Gradle + Postgres service container"] --> C
+    W["Web tests and build<br/>Vitest, type-check, Vite build"] --> C
+    C["Production images + end-to-end tests<br/>build both images, run Playwright against them"]
+```
+
+| Job | What it does |
+|---|---|
+| **API tests** | Java 21 and Gradle (with dependencies cached between runs), a Postgres 18 **service container** as the database, then `./gradlew test` with the `dev` profile so Flyway loads the seed data |
+| **Web tests and build** | Node 24, `npm ci`, the Vitest unit tests, then `npm run build` (strict TypeScript check + Vite build) |
+| **Production images + end-to-end tests** | Runs only if both jobs above pass. Builds both production images with Docker Compose, starts them with Postgres, and runs Playwright against nginx. The images are built to prove they work; they aren't pushed anywhere |
+
+Every CI run starts from a fresh database, so the end-to-end tests always see the seed data.
+
+### Running the tests locally
+
+With the development stack running (`docker compose up -d`):
+
+```bash
+docker compose exec api ./gradlew test     # backend: unit, integration and HTTP tests
+docker compose exec web npm test           # frontend unit tests
+```
+
+Browser end-to-end tests, against the production images:
+
+```bash
+docker compose --profile prod build
+docker compose --profile prod --profile e2e run --rm e2e
+```
+
+The `e2e` service uses Microsoft's Playwright image (Node and browsers preinstalled), so nothing needs installing locally. Its tag is pinned to the exact `@playwright/test` version in `e2e/package.json`; the two must be upgraded together.
 
 ## Design decisions
 
@@ -271,16 +322,18 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 - **Login per household, PIN per adult profile.** This mirrors how streaming services handle shared accounts; without the PIN, a child could simply pick a parent's profile.
 - **Cross-household access looks like "not found".** Returning "forbidden" would confirm that an id exists.
 - **CSRF.** Protection stays on for `/login` and `/logout`. For `/graphql` it's provided by a `SameSite=Strict` session cookie plus JSON-only requests (the same approach as Apollo Server's CSRF prevention), which keeps GraphiQL usable.
-- **Relative redirects.** Tomcat sends `Location: /` rather than a full URL, so redirects work unchanged behind a proxy (Vite now, nginx later).
+- **Relative redirects.** Tomcat sends `Location: /` rather than a full URL, so redirects work unchanged behind a proxy (Vite in development, nginx in the production image).
 - **UI layout is computed, not stored.** The database holds only the state components display and change (limits, hidden shows). Which components a viewer gets is decided in code on every request.
 - **Components are sealed records on the server and an exhaustive registry on the client.** Adding a component type without handling it fails the build on both sides; an older client still skips types it doesn't know.
 
 ## Known limitations
 
-- **Tests use the Compose database.** Spring tests run against the `db` container with the dev seed, so `docker compose up db` is required first. CI (Phase 7) would run Postgres as a service container; Testcontainers is another option.
+- **Tests need a running Postgres.** Locally that's the Compose `db` container (`docker compose up db` first); in CI it's a service container. Testcontainers would let the tests start their own database.
 - **Client types are written by hand.** `web/src/graphql.ts` mirrors the schema manually; GraphQL Code Generator would generate it and catch drift at build time.
 - **No client cache.** Every mutation refetches the whole screen. That's simple and always correct, but Apollo's normalized cache would update in place.
-- **Production images are only run locally.** Both images build and run together under Compose, but there's no deployment target or CI pipeline yet.
+- **No deployment target.** CI builds both production images on every push, but they aren't pushed to a registry or deployed anywhere.
+- **CI downloads the image build's dependencies every run.** The API job reuses a Gradle cache, but the Docker image build starts empty each time, so it fetches every library again (and retries if Maven Central rate-limits the runner). Persisting the BuildKit cache mount between runs, or Docker's layer cache in GitHub's cache, would remove that.
+- **Locally, the end-to-end tests share the development database.** They assume the seed state (e.g. Leo's TV-Y7 limit) and restore what they change, but manual changes made in the app can make them fail; `docker compose down -v` resets the data. In CI every run starts from a fresh database.
 - **Demo data.** Show titles are real, but ratings and genres are approximate.
 
 ## Roadmap
@@ -330,12 +383,13 @@ Some tests I'd point to: `HiddenShowsDataLoaderTests` asserts the exact number o
 - [x] "Who's watching?" profile switcher
 
 ### Phase 7: Polish
-- [x] Demo GIF: parent changes a limit → child's menu updates
+- [x] Demo GIF: parent hides a show → child's home screen updates
 - [x] Production-style multi-stage Dockerfile
 - [x] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
 
 ### Phase 8: Implement CI Steps
-- [ ] CI: build and test on push
+- [x] CI: build and frontend and api test on push
+- [x] Browser end-to-end tests with Playwright, against the production images
 
 ## Notes
 
