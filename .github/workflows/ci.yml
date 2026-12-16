@@ -64,7 +64,7 @@ jobs:
         run: ./gradlew test --no-daemon
 
   web:
-    name: Web type-check and build
+    name: Web tests and build
     runs-on: ubuntu-latest
 
     defaults:
@@ -82,6 +82,9 @@ jobs:
 
       - name: Install exact dependencies
         run: npm ci
+
+      - name: Unit tests
+        run: npm test # vitest run: jsdom, no backend
 
       - name: Type-check and build
         run: npm run build # tsc --noEmit && vite build
