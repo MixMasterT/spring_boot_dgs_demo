@@ -85,9 +85,31 @@ services:
     depends_on:
       - api-prod
 
+  # ---------------------------------------------------------------- end-to-end tests
+  # Playwright in a real browser against the production images (web-prod on nginx).
+  #   docker compose --profile prod build
+  #   docker compose --profile prod --profile e2e run --rm e2e
+  # The image tag must match @playwright/test in e2e/package.json exactly.
+
+  e2e:
+    profiles: ["e2e"]
+    image: mcr.microsoft.com/playwright:v1.57.0-noble   # Node + browsers preinstalled
+    working_dir: /e2e
+    command: sh -c "npm install && npx playwright test"
+    environment:
+      BASE_URL: http://web-prod      # nginx, reached over the Compose network
+      CI: ${CI:-}                    # passes GitHub Actions' CI=true through (enables a retry)
+    ipc: host                        # recommended by Playwright: Chromium needs shared memory
+    volumes:
+      - ./e2e:/e2e
+      - e2e-node-modules:/e2e/node_modules
+    depends_on:
+      - web-prod
+
 volumes:
   pgdata:
   gradle-cache:
   api-build:
   api-gradle-project:
   web-node-modules:
+  e2e-node-modules:

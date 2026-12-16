@@ -89,18 +89,24 @@ jobs:
       - name: Type-check and build
         run: npm run build # tsc --noEmit && vite build
 
-  images:
-    name: Build production images
+  e2e:
+    name: Production images + end-to-end tests
     runs-on: ubuntu-latest
-    # Only worth building when the code they package passes.
+    # Only worth running when the code it packages passes its own tests.
     needs: [api, web]
 
     steps:
       - uses: actions/checkout@v7
 
-      # Built to prove the Dockerfiles work; not pushed anywhere.
-      - name: Build API image
-        run: docker build -t shows-dgs-api server/
+      # Builds both production images from their Dockerfiles (not pushed anywhere).
+      - name: Build production images
+        run: docker compose --profile prod build
 
-      - name: Build web image
-        run: docker build -t shows-dgs-web web/
+      # Starts db, api-prod and web-prod, then Playwright in Chromium against nginx.
+      # The step fails if any test fails.
+      - name: End-to-end tests (Playwright)
+        run: docker compose --profile prod --profile e2e run --rm e2e
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile prod --profile e2e down -v
