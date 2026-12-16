@@ -99,8 +99,17 @@ jobs:
       - uses: actions/checkout@v7
 
       # Builds both production images from their Dockerfiles (not pushed anywhere).
+      # Each build starts with an empty Gradle/npm cache, so it downloads every library;
+      # on shared CI runners Maven Central sometimes answers "429 Too Many Requests".
+      # Retry a couple of times, with a pause, before calling it a failure.
       - name: Build production images
-        run: docker compose --profile prod build
+        run: |
+          for attempt in 1 2 3; do
+            docker compose --profile prod build && exit 0
+            echo "::warning::Image build failed (attempt $attempt of 3); retrying in 30 seconds"
+            sleep 30
+          done
+          exit 1
 
       # Starts db, api-prod and web-prod, then Playwright in Chromium against nginx.
       # The step fails if any test fails.
