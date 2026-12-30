@@ -28,7 +28,7 @@ public class ProfileSelectionService {
     public Profile select(long accountId, long profileId, String pin) {
         Profile profile = profiles.findById(profileId)
                 // Another household's profile is reported exactly like a missing one,
-                // so callers can't probe which ids exist (see the IDOR item in the README).
+                // so callers can't probe which ids exist (prevents IDOR).
                 .filter(p -> p.getAccount().getId() == accountId)
                 .orElseThrow(() -> new DgsEntityNotFoundException("Profile " + profileId + " not found"));
 
