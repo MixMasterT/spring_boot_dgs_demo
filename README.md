@@ -13,7 +13,7 @@ Both send the **same GraphQL query**. The server answers with an ordered list of
 
 I built this to learn Java and the Spring/DGS ecosystem properly (coming from TypeScript, Python and Elixir), working through it in phases: environment, data, GraphQL, security, server-driven UI, tests, client. The [roadmap](#roadmap) shows each phase, and [`docs/LEARNING.md`](docs/LEARNING.md) holds my notes on the Java concepts along the way.
 
-> **Status:** Demo is fully functional and includes production Dockerfile and prod profile option with docker compose. CI runs backend, frontend and browser end-to-end tests on every push, the last against the production images (see [Tests and CI](#tests-and-ci)).
+> **Status:** Demo is fully functional and includes production Dockerfile and prod profile option with docker compose. CI runs the backend and frontend tests on every push, and on `main` also builds the production images and runs browser end-to-end tests against them (see [Tests and CI](#tests-and-ci)).
 
 ![Parent hides a show; the child's home screen updates](docs/images/demo.gif)
 
@@ -123,7 +123,7 @@ docker compose restart api                 # pick up Java changes
 - **Server-driven UI with typed components:** the component vocabulary is part of the GraphQL schema, not untyped JSON, and both the server (sealed interface + exhaustive `switch`) and the client (a TypeScript mapped type) fail to build if a component type isn't handled.
 - **Authorization enforced on the server:** login, profile selection with PINs, adult-only mutations via `@PreAuthorize`, household ownership checks, and catalog filtering in SQL, so a hand-written request can't get around the UI.
 - **Modern Java:** records, sealed interfaces, pattern-matching `switch`, text blocks, `Optional` chains.
-- **Testing at every layer, in CI:** backend unit, integration and HTTP tests, frontend unit tests, and Playwright browser tests against the production images, all run on every push.
+- **Testing at every layer, in CI:** backend unit, integration and HTTP tests, frontend unit tests, and Playwright browser tests against the production images.
 - **A reproducible environment:** the whole stack runs in Docker Compose. No local Java or Node install is needed.
 
 ## Architecture
@@ -254,7 +254,7 @@ To stop them: `docker compose --profile prod stop web-prod api-prod`.
 
 ## Tests and CI
 
-The test suite is a **proof of concept of a full testing setup**, not an attempt at complete coverage: every layer of the stack has real tests, from plain unit tests to a browser driving the production images, and CI runs all of them on every push.
+The test suite is a **proof of concept of a full testing setup**, not an attempt at complete coverage: every layer of the stack has real tests, from plain unit tests to a browser driving the production images, and CI runs all of them: the fast ones on every push, the browser tests on `main`.
 
 ### What's tested
 
@@ -275,7 +275,7 @@ That's 72 backend tests, 5 frontend unit tests and 3 browser tests. A few I'd po
 
 ### CI pipeline
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push, on GitHub Actions:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on GitHub Actions. The first two jobs run on every push; the third runs on `main` (after a merge) or when started by hand from the Actions tab:
 
 ```mermaid
 flowchart LR
@@ -288,7 +288,7 @@ flowchart LR
 |---|---|
 | **API tests** | Java 21 and Gradle (with dependencies cached between runs), a Postgres 18 **service container** as the database, then `./gradlew test` with the `dev` profile so Flyway loads the seed data |
 | **Web tests and build** | Node 24, `npm ci`, the Vitest unit tests, then `npm run build` (strict TypeScript check + Vite build) |
-| **Production images + end-to-end tests** | Runs only if both jobs above pass. Builds both production images with Docker Compose, starts them with Postgres, and runs Playwright against nginx. The images are built to prove they work; they aren't pushed anywhere |
+| **Production images + end-to-end tests** | Runs on `main` only, and only if both jobs above pass; on other branches it shows as skipped. Builds both production images with Docker Compose, starts them with Postgres, and runs Playwright against nginx. The images are built to prove they work; they aren't pushed anywhere |
 
 Every CI run starts from a fresh database, so the end-to-end tests always see the seed data.
 
@@ -331,7 +331,7 @@ The `e2e` service uses Microsoft's Playwright image (Node and browsers preinstal
 - **Tests need a running Postgres.** Locally that's the Compose `db` container (`docker compose up db` first); in CI it's a service container. Testcontainers would let the tests start their own database.
 - **Client types are written by hand.** `web/src/graphql.ts` mirrors the schema manually; GraphQL Code Generator would generate it and catch drift at build time.
 - **No client cache.** Every mutation refetches the whole screen. That's simple and always correct, but Apollo's normalized cache would update in place.
-- **No deployment target.** CI builds both production images on every push, but they aren't pushed to a registry or deployed anywhere.
+- **No deployment target.** CI builds both production images on every merge to `main`, but they aren't pushed to a registry or deployed anywhere.
 - **CI downloads the image build's dependencies every run.** The API job reuses a Gradle cache, but the Docker image build starts empty each time, so it fetches every library again (and retries if Maven Central rate-limits the runner). Persisting the BuildKit cache mount between runs, or Docker's layer cache in GitHub's cache, would remove that.
 - **Locally, the end-to-end tests share the development database.** They assume the seed state (e.g. Leo's TV-Y7 limit) and restore what they change, but manual changes made in the app can make them fail; `docker compose down -v` resets the data. In CI every run starts from a fresh database.
 - **Demo data.** Show titles are real, but ratings and genres are approximate.
@@ -388,8 +388,8 @@ The `e2e` service uses Microsoft's Playwright image (Node and browsers preinstal
 - [x] nginx container: serve the built web app and proxy `/graphql`, `/login`, `/logout` to the API (same origin, like the Vite proxy in development)
 
 ### Phase 8: Implement CI Steps
-- [x] CI: build and frontend and api test on push
-- [x] Browser end-to-end tests with Playwright, against the production images
+- [x] CI: API and Frontend tests on every push
+- [x] Browser end-to-end tests with Playwright, against the production images on merges to main.
 
 ## Notes
 
