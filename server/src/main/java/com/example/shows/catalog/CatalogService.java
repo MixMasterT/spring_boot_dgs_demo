@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * What the active profile is allowed to see. The one place catalog rules live, so the
- * shows query (and, in Phase 4, the screen builder) can't disagree about them.
+ * shows query and the screen builder can't disagree about them.
  *
  * Rules:
  *  - A profile must be selected: otherwise a child could skip "Who's watching?" and

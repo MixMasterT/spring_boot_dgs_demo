@@ -10,7 +10,7 @@
 # stay behind in the earlier stages.
 #
 # Build:  docker build -t shows-dgs-api server/
-# Run:    see "Production image" in the README
+# Run:    see "Production images" in the README
 
 # ------------------------------------------------------------------ 1. build
 FROM eclipse-temurin:21-jdk AS build

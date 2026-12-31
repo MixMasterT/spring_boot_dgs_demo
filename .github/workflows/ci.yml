@@ -1,5 +1,6 @@
-# on every push, run the API tests against a real Postgres,
-# type-check and build the web app, and build both production images.
+# Continuous integration. On every push: the API tests against a real Postgres, and the
+# web app's unit tests and build. On main (after a merge): also build both production
+# images and run the Playwright browser tests against them.
 name: CI
 
 on:
@@ -94,6 +95,9 @@ jobs:
     runs-on: ubuntu-latest
     # Only worth running when the code it packages passes its own tests.
     needs: [api, web]
+    # The slowest job: run it on main (i.e. after a merge), or when started by hand.
+    # Feature branches get the fast checks only; this job shows as "skipped" there.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
 
     steps:
       - uses: actions/checkout@v7
